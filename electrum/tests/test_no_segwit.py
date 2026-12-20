@@ -8,7 +8,7 @@ that would take a segwit seed or key in.
 """
 import os
 
-from electrum import constants, keystore, mnemonic, version
+from electrum import bitcoin, constants, keystore, mnemonic, version
 from electrum.base_wizard import BaseWizard
 from electrum.bip32 import BIP32Node
 from electrum.commands import Commands, get_parser, known_commands, command_options
@@ -138,6 +138,16 @@ class TestNoSegwit(ElectrumTestCase):
             wallet = restore_wallet_from_text(text, path=None, config=self.config, gap_limit=1)['wallet']
             self.assertEqual('p2pkh', wallet.txin_type)
             self.assertIsInstance(wallet.get_receiving_addresses()[0], str)
+
+    async def test_delete_imported_privkey_address(self):
+        """Deleting an imported key's address checks the key's other script types: the segwit ones have
+        no address here (None), which used to fail an assert in the wallet db."""
+        keys = ' '.join(bitcoin.serialize_privkey(bytes([i]) * 32, True, 'p2pkh') for i in (1, 2))
+        wallet = restore_wallet_from_text(keys, path=None, config=self.config)['wallet']
+        addr0, addr1 = wallet.get_receiving_addresses()
+        wallet.delete_address(addr1)
+        self.assertEqual([addr0], wallet.get_receiving_addresses())
+        self.assertEqual(1, len(wallet.keystore.keypairs))
 
     def test_keystore_from_seed(self):
         with self.assertRaises(SegwitNotSupported):

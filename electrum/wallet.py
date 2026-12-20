@@ -3490,7 +3490,8 @@ class Imported_Wallet(Simple_Wallet):
                 except NotImplementedError:
                     pass
                 else:
-                    if self.db.has_imported_address(addr2):
+                    # None for the segwit script types: this chain has no segwit addresses
+                    if addr2 is not None and self.db.has_imported_address(addr2):
                         break
             else:
                 self.keystore.delete_imported_key(pubkey)
