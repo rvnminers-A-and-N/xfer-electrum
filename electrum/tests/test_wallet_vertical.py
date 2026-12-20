@@ -21,7 +21,11 @@ from electrum.transaction import (TxOutput, Transaction, PartialTransaction, Par
 from electrum.mnemonic import seed_type
 from electrum.network import Network
 
-from electrum.plugins.trustedcoin import trustedcoin
+try:
+    from electrum.plugins.trustedcoin import trustedcoin
+except ImportError:  # this wallet ships without the trustedcoin (2FA) plugin: its tests skip, the rest run
+    trustedcoin = None
+NO_TRUSTEDCOIN = 'the trustedcoin (2FA) plugin is not part of this wallet'
 
 from . import ElectrumTestCase
 
@@ -169,6 +173,7 @@ class TestWalletKeystoreAddressIntegrityForMainnet(ElectrumTestCase):
         self.assertEqual(w.get_receiving_addresses()[0], '1FJEEB8ihPMbzs2SkLmr37dHyRFzakqUmo')
         self.assertEqual(w.get_change_addresses()[0], '1KRW8pH6HFHZh889VDq6fEKvmrsmApwNfe')
 
+    @unittest.skipIf(trustedcoin is None, NO_TRUSTEDCOIN)
     @mock.patch.object(wallet.Abstract_Wallet, 'save_db')
     async def test_electrum_seed_2fa_legacy_pre27(self, mock_save_db):
         # pre-version-2.7 2fa seed
@@ -204,6 +209,7 @@ class TestWalletKeystoreAddressIntegrityForMainnet(ElectrumTestCase):
         self.assertEqual(w.get_receiving_addresses()[0], '3Bw5jczNModhFAbvfwvUHbdGrC2Lh2qRQp')
         self.assertEqual(w.get_change_addresses()[0], '3Ke6pKrmtSyyQaMob1ES4pk8siAAkRmst9')
 
+    @unittest.skipIf(trustedcoin is None, NO_TRUSTEDCOIN)
     @mock.patch.object(wallet.Abstract_Wallet, 'save_db')
     async def test_electrum_seed_2fa_legacy_post27(self, mock_save_db):
         # post-version-2.7 2fa seed
@@ -239,6 +245,7 @@ class TestWalletKeystoreAddressIntegrityForMainnet(ElectrumTestCase):
         self.assertEqual(w.get_receiving_addresses()[0], '35L8XmCDoEBKeaWRjvmZvoZvhp8BXMMMPV')
         self.assertEqual(w.get_change_addresses()[0], '3PeZEcumRqHSPNN43hd4yskGEBdzXgY8Cy')
 
+    @unittest.skipIf(trustedcoin is None, NO_TRUSTEDCOIN)
     @mock.patch.object(wallet.Abstract_Wallet, 'save_db')
     async def test_electrum_seed_2fa_segwit(self, mock_save_db):
         seed_words = 'universe topic remind silver february ranch shine worth innocent cattle enhance wise'

@@ -7,6 +7,7 @@ from decimal import Decimal
 import time
 from io import StringIO
 import asyncio
+import unittest
 
 from electrum.storage import WalletStorage
 from electrum.wallet_db import FINAL_SEED_VERSION
@@ -131,19 +132,20 @@ class TestFiat(ElectrumTestCase):
         self.fx = FakeFxThread(FakeExchange(Decimal('1000.001')))
         default_fiat = Abstract_Wallet.default_fiat_value(self.wallet, txid, self.fx, self.value_sat)
         self.assertEqual(Decimal('1000.001'), default_fiat)
-        self.assertEqual('1 000.00', self.fx.ccy_amount_str(default_fiat, add_thousands_sep=True))
+        # this fork shows two more decimals than the currency's (fractions of a cent: exchange_rate.ccy_amount_str)
+        self.assertEqual('1 000.0010', self.fx.ccy_amount_str(default_fiat, add_thousands_sep=True))
 
     def test_save_fiat_and_reset(self):
         self.assertEqual(False, Abstract_Wallet.set_fiat_value(self.wallet, txid, ccy, '1000.01', self.fx, self.value_sat))
         saved = self.fiat_value[ccy][txid]
-        self.assertEqual('1 000.01', self.fx.ccy_amount_str(Decimal(saved), add_thousands_sep=True))
+        self.assertEqual('1 000.0100', self.fx.ccy_amount_str(Decimal(saved), add_thousands_sep=True))
         self.assertEqual(True,       Abstract_Wallet.set_fiat_value(self.wallet, txid, ccy, '', self.fx, self.value_sat))
         self.assertNotIn(txid, self.fiat_value[ccy])
         # even though we are not setting it to the exact fiat value according to the exchange rate, precision is truncated away
-        self.assertEqual(True, Abstract_Wallet.set_fiat_value(self.wallet, txid, ccy, '1 000.002', self.fx, self.value_sat))
+        self.assertEqual(True, Abstract_Wallet.set_fiat_value(self.wallet, txid, ccy, '1 000.00102', self.fx, self.value_sat))
 
     def test_too_high_precision_value_resets_with_no_saved_value(self):
-        self.assertEqual(True, Abstract_Wallet.set_fiat_value(self.wallet, txid, ccy, '1 000.001', self.fx, self.value_sat))
+        self.assertEqual(True, Abstract_Wallet.set_fiat_value(self.wallet, txid, ccy, '1 000.00101', self.fx, self.value_sat))
 
     def test_empty_resets(self):
         self.assertEqual(True, Abstract_Wallet.set_fiat_value(self.wallet, txid, ccy, '', self.fx, self.value_sat))
@@ -152,6 +154,44 @@ class TestFiat(ElectrumTestCase):
     def test_save_garbage(self):
         self.assertEqual(False, Abstract_Wallet.set_fiat_value(self.wallet, txid, ccy, 'garbage', self.fx, self.value_sat))
         self.assertNotIn(ccy, self.fiat_value)
+
+
+class TestSetUpFailureDoesNotHang(unittest.TestCase):
+    '''A failing setUp (TestFiat's once did) skips tearDown: the ElectrumTestCase lock must still be released,
+    or the next test waits on it for ever. A lock that is still held fails the test after TEST_LOCK_TIMEOUT.'''
+
+    class Broken(ElectrumTestCase):
+        def setUp(self):
+            super().setUp()
+            raise AssertionError('setUp fails')
+
+        def test_x(self):
+            pass
+
+    class Next(ElectrumTestCase):
+        TEST_LOCK_TIMEOUT = 1
+
+        def test_x(self):
+            pass
+
+    def test_lock_released_after_setup_failure(self):
+        result = unittest.TestResult()
+        self.Broken('test_x').run(result)
+        self.Next('test_x').run(result)
+        self.assertEqual(2, result.testsRun)
+        self.assertEqual(1, len(result.failures) + len(result.errors))
+        self.assertIn('setUp fails', (result.failures + result.errors)[0][1])
+        self.assertFalse(ElectrumTestCase._test_lock.locked())
+
+    def test_held_lock_times_out(self):
+        result = unittest.TestResult()
+        self.assertTrue(ElectrumTestCase._test_lock.acquire(timeout=5))
+        try:
+            self.Next('test_x').run(result)
+        finally:
+            ElectrumTestCase._test_lock.release()
+        self.assertEqual(1, len(result.errors))
+        self.assertIn('lock still held', result.errors[0][1])
 
 
 class TestCreateRestoreWallet(WalletTestCase):
