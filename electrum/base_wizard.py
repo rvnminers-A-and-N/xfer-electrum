@@ -507,13 +507,17 @@ class BaseWizard(Logger):
         self.opt_bip39 = True
         self.opt_slip39 = True
         self.opt_ext = True
-        is_cosigning_seed = lambda x: mnemonic.seed_type(x) in ['standard', 'segwit']
+        is_cosigning_seed = lambda x: mnemonic.seed_type(x) in ['standard', 'segwit']  # segwit: refused with a message below
         test = mnemonic.is_seed if self.wallet_type == 'standard' else is_cosigning_seed
         f = lambda *args: self.run('on_restore_seed', *args)
         self.restore_seed_dialog(run_next=f, test=test)
 
     def on_restore_seed(self, seed, seed_type, is_ext):
         self.seed_type = seed_type if seed_type != 'electrum' else mnemonic.seed_type(seed)
+        if self.seed_type in mnemonic.SEGWIT_SEED_TYPES:
+            self.show_error(mnemonic.no_segwit_message('seed'))
+            self.run('choose_keystore')
+            return
         if self.seed_type == 'bip39':
             def f(passphrase):
                 root_seed = bip39_to_seed(seed, passphrase)
@@ -579,7 +583,11 @@ class BaseWizard(Logger):
         if has_xpub:
             t1 = xpub_type(k.xpub)
         if self.wallet_type == 'standard':
-            if has_xpub and t1 not in ['standard', 'p2wpkh', 'p2wpkh-p2sh']:
+            if has_xpub and t1 in keystore.SEGWIT_XTYPES:
+                self.show_error(keystore.no_segwit_message('key'))
+                self.run('choose_keystore')
+                return
+            if has_xpub and t1 not in ['standard']:
                 self.show_error(_('Wrong key type') + ' %s'%t1)
                 self.run('choose_keystore')
                 return
@@ -587,7 +595,11 @@ class BaseWizard(Logger):
             self.run('create_wallet')
         elif self.wallet_type == 'multisig':
             assert has_xpub
-            if t1 not in ['standard', 'p2wsh', 'p2wsh-p2sh']:
+            if t1 in keystore.SEGWIT_XTYPES:
+                self.show_error(keystore.no_segwit_message('key'))
+                self.run('choose_keystore')
+                return
+            if t1 not in ['standard']:
                 self.show_error(_('Wrong key type') + ' %s'%t1)
                 self.run('choose_keystore')
                 return
@@ -702,8 +714,9 @@ class BaseWizard(Logger):
         self.show_xpub_dialog(xpub=xpub, run_next=lambda x: self.run('choose_keystore'))
 
     def choose_seed_type(self):
-        seed_type = 'standard' if self.config.WIZARD_DONT_CREATE_SEGWIT else 'segwit'
-        self.create_seed(seed_type)
+        # This chain has no segwit addresses: new Electrum seeds are always 'standard',
+        # whatever the (legacy) nosegwit setting says.
+        self.create_seed('standard')
 
     def create_seed(self, seed_type):
         from . import mnemonic

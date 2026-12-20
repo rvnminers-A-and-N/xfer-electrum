@@ -3831,6 +3831,8 @@ class Simple_Deterministic_Wallet(Simple_Wallet, Deterministic_Wallet):
             xtype = bip32.xpub_type(self.keystore.xpub)
         except Exception:
             xtype = 'standard'
+        if xtype in keystore.SEGWIT_XTYPES:
+            raise WalletFileException(keystore.no_segwit_message('wallet'))
         self.txin_type = 'p2pkh' if xtype == 'standard' else xtype
 
     def get_master_public_key(self):
@@ -3886,6 +3888,8 @@ class Multisig_Wallet(Deterministic_Wallet):
             self.keystores[name] = load_keystore(self.db, name)
         self.keystore = self.keystores['x1/']
         xtype = bip32.xpub_type(self.keystore.xpub)
+        if xtype in keystore.SEGWIT_XTYPES:
+            raise WalletFileException(keystore.no_segwit_message('wallet'))
         self.txin_type = 'p2sh' if xtype == 'standard' else xtype
 
     def save_keystore(self):

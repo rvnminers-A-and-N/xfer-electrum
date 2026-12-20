@@ -30,7 +30,7 @@ import string
 from typing import Sequence, Dict
 from types import MappingProxyType
 
-from .util import resource_path, bfh, randrange
+from .util import resource_path, bfh, randrange, UserFacingException
 from .crypto import hmac_oneshot
 from . import version
 from .logging import Logger
@@ -235,7 +235,9 @@ class Mnemonic(Logger):
     def make_seed(self, *, seed_type=None, num_bits=None) -> str:
         from .keystore import bip39_is_checksum_valid
         if seed_type is None:
-            seed_type = 'segwit'
+            seed_type = 'standard'
+        if seed_type in SEGWIT_SEED_TYPES:
+            raise SegwitNotSupported(no_segwit_message('seed type'))
         if num_bits is None:
             num_bits = 132
         prefix = version.seed_prefix(seed_type)
@@ -265,6 +267,23 @@ class Mnemonic(Logger):
                 break
         self.logger.info(f'{len(seed.split())} words')
         return seed
+
+
+# Electrum seed types that derive segwit (p2wpkh / p2wsh) keys. This chain has no
+# segwit addresses: a wallet from such a seed would have no addresses at all.
+SEGWIT_SEED_TYPES = ('segwit', '2fa_segwit')
+
+
+class SegwitNotSupported(UserFacingException):
+    """A segwit seed or key, which this chain has no addresses for."""
+
+
+def no_segwit_message(what: str) -> str:
+    from . import constants
+    coin = constants.net.LONG_NAME
+    return (f"This is a segwit {what}. {coin} has no segwit addresses, so a wallet made from it "
+            f"would have no addresses. Use a standard Electrum seed, or a BIP39 seed with "
+            f"the legacy (p2pkh) script type.")
 
 
 def is_new_seed(x: str, prefix=version.SEED_PREFIX) -> bool:
