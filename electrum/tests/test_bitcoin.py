@@ -69,6 +69,17 @@ def chain_b58(btc_address: str) -> str:
     return _b58check_encode(bytes([ver]) + payload[1:])
 
 
+def chain_p2pkh_of_p2wpkh(bc1q_address: str) -> str:
+    """A Bitcoin p2wpkh (bc1q/tb1q) vector for this chain: its witness program is the key's hash160, so the
+    same key's P2PKH address here is that hash160 with this chain's P2PKH version byte."""
+    from electrum import segwit_addr
+    hrp = bc1q_address[:bc1q_address.rindex('1')]
+    assert hrp in ('bc', 'tb'), bc1q_address
+    witver, witprog = segwit_addr.decode_segwit_address(hrp, bc1q_address)
+    assert witver == 0 and len(witprog) == 20, bc1q_address
+    return _b58check_encode(bytes([constants.net.ADDRTYPE_P2PKH]) + bytes(witprog))
+
+
 def bad_checksum(address: str) -> str:
     """The address with its last character changed: the payload stays, the checksum no longer matches."""
     last = address[-1]
