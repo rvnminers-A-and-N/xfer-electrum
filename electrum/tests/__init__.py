@@ -10,6 +10,10 @@ import electrum.logging
 from electrum import constants
 from electrum import util
 
+# The app runs on Xfer; the upstream suites carry Ravencoin vectors, so they run on
+# Ravencoin's main net unless a case picks another net (test_xfer does).
+constants.set_mainnet()
+
 
 # Set this locally to make the test suite run faster.
 # If set, unit tests that would normally test functions with multiple implementations,

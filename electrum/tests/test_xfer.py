@@ -2,6 +2,8 @@
 of work, prefixes, the assets it refuses to have issued, and net selection."""
 import os
 import struct
+import subprocess
+import sys
 
 import x16r_hash
 import x16rv2_hash
@@ -281,25 +283,36 @@ class TestXferSelection(ElectrumTestCase):
         super().tearDown()
 
     def test_select_net(self):
+        self.assertIs(constants.XferMainnet, constants.select_net())
+        self.assertIs(constants.XferTestnet, constants.select_net(testnet=True))
+        self.assertIs(constants.XferRegtest, constants.select_net(testnet=True, regtest=True))
+        self.assertIs(constants.XferRegtest, constants.select_net(regtest=True))
+        # --xfer is kept for old command lines and changes nothing.
         self.assertIs(constants.XferMainnet, constants.select_net(xfer=True))
-        self.assertIs(constants.XferTestnet, constants.select_net(xfer=True, testnet=True))
-        self.assertIs(constants.XferRegtest, constants.select_net(xfer=True, testnet=True, regtest=True))
-        self.assertIs(constants.XferRegtest, constants.select_net(xfer=True, regtest=True))
-        self.assertIs(constants.RavencoinTestnet, constants.select_net(testnet=True))
-        self.assertIs(constants.RavencoinMainnet, constants.select_net())
-        self.assertIs(constants.RavencoinMainnet, constants.select_net(regtest=True))
+        # The Ravencoin nets stay for the upstream test vectors only.
+        self.assertIs(constants.RavencoinTestnet, constants.select_net(xfer=False, testnet=True))
+        self.assertIs(constants.RavencoinMainnet, constants.select_net(xfer=False))
         for net in XFER_NETS:
             self.assertIn(net, constants.NETS_LIST)
 
+    def test_default_net_is_xfer_main_net(self):
+        # A fresh interpreter: the tests themselves switch to Ravencoin's vectors.
+        root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        out = subprocess.run([sys.executable, '-c', 'from electrum import constants; print(constants.net.__name__)'],
+                             cwd=root, capture_output=True, text=True, check=True).stdout.split()
+        self.assertEqual('XferMainnet', out[-1])
+
     def test_data_directories(self):
         base = self.electrum_path
-        for opts, want in (({'xfer': True}, 'xfer'),
-                           ({'xfer': True, 'testnet': True}, os.path.join('xfer', 'testnet')),
-                           ({'xfer': True, 'regtest': True}, os.path.join('xfer', 'regtest')),
+        for opts, want in (({}, ''),
+                           ({'xfer': True}, ''),
                            ({'testnet': True}, 'testnet'),
-                           ({}, '')):
+                           ({'regtest': True}, 'regtest'),
+                           ({'testnet': True, 'regtest': True}, 'regtest')):
             config = SimpleConfig(dict(opts, electrum_path=base))
             self.assertEqual(os.path.normpath(os.path.join(base, want)), os.path.normpath(config.path))
+        if os.name == 'posix' and 'ANDROID_DATA' not in os.environ:
+            self.assertEqual('.xfer-electrum', os.path.basename(util.user_dir()))
 
     def test_no_ravencoin_explorers_or_prices(self):
         constants.set_xfer_mainnet()
