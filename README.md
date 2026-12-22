@@ -1,14 +1,20 @@
-# Xfer Electrum - Lightweight Xfer (X Coin) client
+<p align="center">
+  <img src="assets/brand/icon.png" width="128" alt="Xfer Electrum" />
+</p>
 
-Xfer Electrum is a light wallet for [Xfer (X Coin)](https://github.com/NiftyRaven/x-coin):
-X addresses, Xfer's assets (sub assets, unique assets, message channels,
-transfers and reissues) and payment URIs (`xcoin:`), talking to an
-[Xfer ElectrumX](https://github.com/rvnminers-A-and-N/xfer-electrumx) server.
-Main net is the default; `--testnet` and `--regtest` pick Xfer's other nets.
+<h1 align="center">Xfer Electrum</h1>
 
-Xfer has no mining, no restricted assets and no qualifiers, and its root
-assets come from the protocol (one per linked X account), so the wallet does
-not offer to issue those. Joining the lottery needs the node's own wallet.
+A lightweight wallet for [X Coin (XFER)](https://github.com/NiftyRaven/x-coin). It connects to an [Xfer ElectrumX server](https://github.com/rvnminers-A-and-N/xfer-electrumx) and defaults to mainnet.
+
+[Getting started](#getting-started) · [Running a server](#running-a-server) · [Creating binaries](#creating-binaries) · [Contributing](#contributing)
+
+## Wallet features
+
+- Send and receive payments with X addresses and `xcoin:` payment URIs.
+- Transfer and reissue assets, including sub-assets, unique assets and message channels.
+- Select another network with `--testnet` or `--regtest`.
+
+Xfer assigns one root asset per linked X account. Use the node wallet to join the lottery. Xfer has no mining, restricted assets or qualifiers.
 
 ```
 Licence: MIT Licence
