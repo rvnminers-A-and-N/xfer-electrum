@@ -45,7 +45,8 @@ from .crypto import (pw_decode, pw_encode, sha256, sha256d, PW_HASH_VERSION_LATE
                      CiphertextFormatError)
 from .util import (InvalidPassword, WalletFileException,
                    BitcoinException, bfh, inv_dict, is_hex_str)
-from .mnemonic import Mnemonic, Wordlist, seed_type, is_seed
+from .mnemonic import (Mnemonic, Wordlist, seed_type, is_seed, SEGWIT_SEED_TYPES,
+                       SegwitNotSupported, no_segwit_message)
 from .plugin import run_hook
 from .logging import Logger
 
@@ -1151,6 +1152,8 @@ def purpose48_derivation(account_id: int, xtype: str) -> str:
 
 def from_seed(seed, passphrase, is_p2sh=False):
     t = seed_type(seed)
+    if t in SEGWIT_SEED_TYPES:
+        raise SegwitNotSupported(no_segwit_message('seed'))
     if t == 'old':
         keystore = Old_KeyStore({})
         keystore.add_seed(seed)
@@ -1191,6 +1194,11 @@ def from_xprv(xprv):
     k.add_xprv(xprv)
     return k
 
+# Extended key types (ypub/zpub/Ypub/Zpub and their xprv forms) for segwit scripts,
+# which this chain has no addresses for.
+SEGWIT_XTYPES = ('p2wpkh', 'p2wpkh-p2sh', 'p2wsh', 'p2wsh-p2sh')
+
+
 def from_master_key(text):
     if is_xprv(text):
         k = from_xprv(text)
@@ -1200,4 +1208,6 @@ def from_master_key(text):
         k = from_xpub(text)
     else:
         raise BitcoinException('Invalid master key')
+    if isinstance(k, Xpub) and bip32.xpub_type(k.xpub) in SEGWIT_XTYPES:
+        raise SegwitNotSupported(no_segwit_message('master key'))
     return k

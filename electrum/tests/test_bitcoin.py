@@ -1,4 +1,5 @@
 import asyncio
+import unittest
 import base64
 import sys
 
@@ -27,6 +28,88 @@ from electrum import ecc_fast
 
 from . import ElectrumTestCase
 from . import FAST_TESTS
+
+
+# Upstream's address and message vectors are Bitcoin's. Base58 vectors keep their hash and get this chain's version
+# byte (chain_b58), so the script and scripthash expectations stay upstream's. Native segwit (bech32 v0/v1) and
+# P2SH-segwit message signing don't exist on Ravencoin/Evrmore: those vectors are skipped with this reason.
+NO_SEGWIT = 'Bitcoin-only vector: Ravencoin/Evrmore have no native segwit (bech32 v0/v1) addresses'
+_B58_ALPHABET = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz'
+
+
+def _b58check_decode(s: str) -> bytes:
+    import hashlib
+    n = 0
+    for c in s:
+        n = n * 58 + _B58_ALPHABET.index(c)
+    raw = n.to_bytes((n.bit_length() + 7) // 8, 'big')
+    raw = b'\x00' * (len(s) - len(s.lstrip('1'))) + raw
+    payload, check = raw[:-4], raw[-4:]
+    assert hashlib.sha256(hashlib.sha256(payload).digest()).digest()[:4] == check, s
+    return payload
+
+
+def _b58check_encode(payload: bytes) -> str:
+    import hashlib
+    raw = payload + hashlib.sha256(hashlib.sha256(payload).digest()).digest()[:4]
+    n = int.from_bytes(raw, 'big')
+    out = ''
+    while n:
+        n, r = divmod(n, 58)
+        out = _B58_ALPHABET[r] + out
+    return '1' * (len(raw) - len(raw.lstrip(b'\x00'))) + out
+
+
+def chain_b58(btc_address: str) -> str:
+    """A Bitcoin base58 vector for this chain: the same hash160 with this chain's P2PKH or P2SH version byte.
+    Plain hashlib, independent of electrum.bitcoin, so it checks the code instead of repeating it."""
+    payload = _b58check_decode(btc_address)
+    kind = {0: 'p2pkh', 111: 'p2pkh', 5: 'p2sh', 196: 'p2sh'}[payload[0]]
+    ver = constants.net.ADDRTYPE_P2PKH if kind == 'p2pkh' else constants.net.ADDRTYPE_P2SH
+    return _b58check_encode(bytes([ver]) + payload[1:])
+
+
+def chain_p2pkh_of_p2wpkh(bc1q_address: str) -> str:
+    """A Bitcoin p2wpkh (bc1q/tb1q) vector for this chain: its witness program is the key's hash160, so the
+    same key's P2PKH address here is that hash160 with this chain's P2PKH version byte."""
+    from electrum import segwit_addr
+    hrp = bc1q_address[:bc1q_address.rindex('1')]
+    assert hrp in ('bc', 'tb'), bc1q_address
+    witver, witprog = segwit_addr.decode_segwit_address(hrp, bc1q_address)
+    assert witver == 0 and len(witprog) == 20, bc1q_address
+    return _b58check_encode(bytes([constants.net.ADDRTYPE_P2PKH]) + bytes(witprog))
+
+
+def bad_checksum(address: str) -> str:
+    """The address with its last character changed: the payload stays, the checksum no longer matches."""
+    last = address[-1]
+    return address[:-1] + _B58_ALPHABET[(_B58_ALPHABET.index(last) + 1) % 58]
+
+
+# test/functional/rpc_signmessage.py of the node: signmessagewithprivkey of a testnet key, this chain's message magic.
+# The node signs without grinding R; Electrum grinds for a low R, so its bytes can differ (both are valid signatures):
+# the node's must verify here, and Electrum's own is pinned in 'electrum_signature'.
+CORE_SIGNMESSAGE = {
+    'key': 'cUeKHd5orzT3mz8P9pxyREHfsWtVfgsfDjiZZBcjUBAaGk1BTj7N',
+    'address': 'mpLQjfK79b7CCV4VMJWEWAj5Mpx8Up5zxB',
+    'message': b'This is just a test message',
+    'signature': {
+        b'Raven Signed Message:\n': 'H5vCbG+WhOeOPJ3jf6oux/1oSjkuIGZigCw4NW+A0/fSDlgdO4fMq0SWSfx7gUMB9kuG+t/0BQxtXaTCr7v9fGM=',
+        b'Evrmore Signed Message:\n': 'H2nVolW5qW6kzCYjOXKPrHhtPNkSB1jpmAZLGEZRpoDtaLYkr+HGjBO9hyC6lLi0zzqHkoI735Bnq1ttvWOr4pk=',
+    },
+    'electrum_signature': {
+        b'Raven Signed Message:\n': 'H0QMKXjwiWeuLdW6Afmi7m1MC8y8zwL8yLptwqjFq4NtX45D/TtJNm711aBkEpsxuv08GWD3bcQ74Pv3rjN3b9U=',
+        b'Evrmore Signed Message:\n': 'H2nVolW5qW6kzCYjOXKPrHhtPNkSB1jpmAZLGEZRpoDtaLYkr+HGjBO9hyC6lLi0zzqHkoI735Bnq1ttvWOr4pk=',  # the node's bytes,
+    },
+}
+
+
+def core_signmessage_signature(which: str = 'signature') -> str:
+    magic = ecc.msg_magic(b'')
+    for k, sig in CORE_SIGNMESSAGE[which].items():
+        if k in magic:
+            return sig
+    raise AssertionError(f'no vector for message magic {magic!r}')
 
 
 def needs_test_with_all_aes_implementations(func):
@@ -229,16 +312,21 @@ class Test_bitcoin(ElectrumTestCase):
 
         sig1 = self.sign_message_with_wif_privkey(
             'L1TnU2zbNaAqMoVh65Cyvmcjzbrj41Gs9iTLcWbpJCMynXuap6UN', msg1)  # compressed pubkey
-        addr1 = '15hETetDmcXm1mM4sEf7U2KXC9hDHFMSzz'
+        addr1 = chain_b58('15hETetDmcXm1mM4sEf7U2KXC9hDHFMSzz')
         sig2 = self.sign_message_with_wif_privkey(
             '5Hxn5C4SQuiV6e62A1MtZmbSeQyrLFhu5uYks62pU5VBUygK2KD', msg2)  # uncompressed pubkey
-        addr2 = '1GPHVTY8UD9my6jyP4tb2TYJwUbDetyNC6'
+        addr2 = chain_b58('1GPHVTY8UD9my6jyP4tb2TYJwUbDetyNC6')
 
-        sig1_b64 = base64.b64encode(sig1)
-        sig2_b64 = base64.b64encode(sig2)
-
-        self.assertEqual(sig1_b64, b'Hzsu0U/THAsPz/MSuXGBKSULz2dTfmrg1NsAhFp+wH5aKfmX4Db7ExLGa7FGn0m6Mf43KsbEOWpvUUUBTM3Uusw=')
-        self.assertEqual(sig2_b64, b'HBQdYfv7kOrxmRewLJnG7sV6KlU71O04hUnE4tai97p7Pg+D+yKaWXsdGgHTrKw90caQMo/D6b//qX50ge9P9iI=')
+        # upstream's signatures are over Bitcoin's message magic: they must not verify on this chain. The
+        # deterministic signature of this chain's magic is the node's vector (Test_bitcoin_testnet).
+        btc_sig1 = base64.b64decode(b'Hzsu0U/THAsPz/MSuXGBKSULz2dTfmrg1NsAhFp+wH5aKfmX4Db7ExLGa7FGn0m6Mf43KsbEOWpvUUUBTM3Uusw=')
+        btc_sig2 = base64.b64decode(b'HBQdYfv7kOrxmRewLJnG7sV6KlU71O04hUnE4tai97p7Pg+D+yKaWXsdGgHTrKw90caQMo/D6b//qX50ge9P9iI=')
+        self.assertNotEqual(btc_sig1, sig1)
+        self.assertNotEqual(btc_sig2, sig2)
+        self.assertFalse(ecc.verify_message_with_address(addr1, btc_sig1, msg1))
+        self.assertFalse(ecc.verify_message_with_address(addr2, btc_sig2, msg2))
+        self.assertEqual(sig1, self.sign_message_with_wif_privkey(
+            'L1TnU2zbNaAqMoVh65Cyvmcjzbrj41Gs9iTLcWbpJCMynXuap6UN', msg1))  # deterministic (RFC 6979)
 
         self.assertTrue(ecc.verify_message_with_address(addr1, sig1, msg1))
         self.assertTrue(ecc.verify_message_with_address(addr2, sig2, msg2))
@@ -246,6 +334,7 @@ class Test_bitcoin(ElectrumTestCase):
         self.assertFalse(ecc.verify_message_with_address(addr1, b'wrong', msg1))
         self.assertFalse(ecc.verify_message_with_address(addr1, sig2, msg1))
 
+    @unittest.skip(NO_SEGWIT + ', and the expected signatures are over Bitcoin\'s message magic')
     def test_signmessage_segwit_witness_v0_address(self):
         msg = b'Electrum'
         # p2wpkh-p2sh
@@ -261,6 +350,7 @@ class Test_bitcoin(ElectrumTestCase):
         self.assertTrue(ecc.verify_message_with_address(addr2, sig2, msg))
         self.assertFalse(ecc.verify_message_with_address(addr2, sig2, b'heyheyhey'))
 
+    @unittest.skip(NO_SEGWIT + ', and the Trezor signatures are over Bitcoin\'s message magic')
     def test_signmessage_segwit_witness_v0_address_test_we_also_accept_sigs_from_trezor(self):
         """Trezor and some other projects use a slightly different scheme for message-signing
         with p2wpkh and p2wpkh-p2sh addresses. Test that we also accept signatures from them.
@@ -521,7 +611,8 @@ class Test_bitcoin(ElectrumTestCase):
         self.assertEqual(add_number_to_script(8388608), bfh('0400008000'))
         self.assertEqual(add_number_to_script(2147483647), bfh('04ffffff7f'))
 
-    def test_address_to_script(self):
+    @unittest.skip(NO_SEGWIT)
+    def test_address_to_script_segwit(self):
         # bech32/bech32m native segwit
         # test vectors from BIP-0173
         # note: the ones that are commented out have been invalidated by BIP-0350
@@ -537,6 +628,8 @@ class Test_bitcoin(ElectrumTestCase):
         self.assertEqual(address_to_script('bc1zw508d6qejxtdg4y5r3zarvaryvaxxpcs'), '5210751e76e8199196d454941c45d1b3a323')
         self.assertEqual(address_to_script('bc1p0xlxvlhemja6c4dqv22uapctqupfhlxm9h8z3k2e72q4k9hcz7vqzk5jj0'), '512079be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798')
 
+    def test_address_to_script(self):
+        # the valid segwit vectors: test_address_to_script_segwit (skipped). The invalid ones stay invalid here.
         # invalid addresses (from BIP-0173)
         self.assertFalse(is_address('tc1qw508d6qejxtdg4y5r3zarvary0c5xw7kg3g4ty'))
         self.assertFalse(is_address('bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t5'))
@@ -566,15 +659,20 @@ class Test_bitcoin(ElectrumTestCase):
         self.assertFalse(is_address('tb1p0xlxvlhemja6c4dqv22uapctqupfhlxm9h8z3k2e72q4k9hcz7vpggkg4j'))
         self.assertFalse(is_address('bc1gmk9yu'))
 
-        # base58 P2PKH
-        self.assertEqual(address_to_script('14gcRovpkCoGkCNBivQBvw7eso7eiNAbxG'), '76a91428662c67561b95c79d2257d2a93d9d151c977e9188ac')
-        self.assertEqual(address_to_script('1BEqfzh4Y3zzLosfGhw1AsqbEKVW6e1qHv'), '76a914704f4b81cadb7bf7e68c08cd3657220f680f863c88ac')
+        # base58 P2PKH (upstream's hashes, this chain's version byte)
+        self.assertEqual(address_to_script(chain_b58('14gcRovpkCoGkCNBivQBvw7eso7eiNAbxG')), '76a91428662c67561b95c79d2257d2a93d9d151c977e9188ac')
+        self.assertEqual(address_to_script(chain_b58('1BEqfzh4Y3zzLosfGhw1AsqbEKVW6e1qHv')), '76a914704f4b81cadb7bf7e68c08cd3657220f680f863c88ac')
 
         # base58 P2SH
-        self.assertEqual(address_to_script('35ZqQJcBQMZ1rsv8aSuJ2wkC7ohUCQMJbT'), 'a9142a84cf00d47f699ee7bbc1dea5ec1bdecb4ac15487')
-        self.assertEqual(address_to_script('3PyjzJ3im7f7bcV724GR57edKDqoZvH7Ji'), 'a914f47c8954e421031ad04ecd8e7752c9479206b9d387')
+        self.assertEqual(address_to_script(chain_b58('35ZqQJcBQMZ1rsv8aSuJ2wkC7ohUCQMJbT')), 'a9142a84cf00d47f699ee7bbc1dea5ec1bdecb4ac15487')
+        self.assertEqual(address_to_script(chain_b58('3PyjzJ3im7f7bcV724GR57edKDqoZvH7Ji')), 'a914f47c8954e421031ad04ecd8e7752c9479206b9d387')
 
-    def test_address_to_payload(self):
+        # Bitcoin's own base58 forms are not addresses of this chain
+        for a in ('14gcRovpkCoGkCNBivQBvw7eso7eiNAbxG', '35ZqQJcBQMZ1rsv8aSuJ2wkC7ohUCQMJbT'):
+            self.assertFalse(is_address(a))
+
+    @unittest.skip(NO_SEGWIT)
+    def test_address_to_payload_segwit(self):
         # bech32 P2WPKH
         self.assertEqual(
             address_to_payload('bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4'),
@@ -590,14 +688,15 @@ class Test_bitcoin(ElectrumTestCase):
             address_to_payload('bc1p5cyxnuxmeuwuvkwfem96lqzszd02n6xdcjrs20cac6yqjjwudpxqkedrcr'),
             (OnchainOutputType.WITVER1_P2TR, bytes.fromhex('a60869f0dbcf1dc659c9cecbaf8050135ea9e8cdc487053f1dc6880949dc684c')))
 
+    def test_address_to_payload(self):
         # base58 P2PKH
         self.assertEqual(
-            address_to_payload('14gcRovpkCoGkCNBivQBvw7eso7eiNAbxG'),
+            address_to_payload(chain_b58('14gcRovpkCoGkCNBivQBvw7eso7eiNAbxG')),
             (OnchainOutputType.P2PKH, bytes.fromhex('28662c67561b95c79d2257d2a93d9d151c977e91')))
 
         # base58 P2SH
         self.assertEqual(
-            address_to_payload('35ZqQJcBQMZ1rsv8aSuJ2wkC7ohUCQMJbT'),
+            address_to_payload(chain_b58('35ZqQJcBQMZ1rsv8aSuJ2wkC7ohUCQMJbT')),
             (OnchainOutputType.P2SH, bytes.fromhex('2a84cf00d47f699ee7bbc1dea5ec1bdecb4ac154')))
 
     def test_bech32_decode(self):
@@ -692,7 +791,25 @@ class Test_bitcoin(ElectrumTestCase):
 class Test_bitcoin_testnet(ElectrumTestCase):
     TESTNET = True
 
-    def test_address_to_script(self):
+    def test_signmessage_core_vector(self):
+        # the node's signmessagewithprivkey vector: same key and message, this chain's message magic
+        sig = self.sign_message_with_wif_privkey(CORE_SIGNMESSAGE['key'], CORE_SIGNMESSAGE['message'])
+        self.assertEqual(core_signmessage_signature('electrum_signature'), base64.b64encode(sig).decode())
+        self.assertTrue(ecc.verify_message_with_address(CORE_SIGNMESSAGE['address'], sig, CORE_SIGNMESSAGE['message']))
+        # the node's signature of the same message verifies here (same magic, same hash), and only for it
+        node_sig = base64.b64decode(core_signmessage_signature())
+        self.assertTrue(ecc.verify_message_with_address(CORE_SIGNMESSAGE['address'], node_sig, CORE_SIGNMESSAGE['message']))
+        self.assertFalse(ecc.verify_message_with_address(CORE_SIGNMESSAGE['address'], node_sig, b'another message'))
+        self.assertFalse(ecc.verify_message_with_address(CORE_SIGNMESSAGE['address'], sig, b'another message'))
+        for other in CORE_SIGNMESSAGE['signature'].values():  # the other chain's signature (its magic) fails here
+            if other != core_signmessage_signature():
+                self.assertFalse(ecc.verify_message_with_address(
+                    CORE_SIGNMESSAGE['address'], base64.b64decode(other), CORE_SIGNMESSAGE['message']))
+
+    sign_message_with_wif_privkey = staticmethod(Test_bitcoin.sign_message_with_wif_privkey)
+
+    @unittest.skip(NO_SEGWIT)
+    def test_address_to_script_segwit(self):
         # bech32/bech32m native segwit
         # test vectors from BIP-0173
         self.assertEqual(address_to_script('tb1qrp33g0q5c5txsp9arysrx4k6zdkfs4nce4xj0gdcccefvpysxf3q0sl5k7'), '00201863143c14c5166804bd19203356da136c985678cd4d27a1b8c6329604903262')
@@ -704,6 +821,8 @@ class Test_bitcoin_testnet(ElectrumTestCase):
         self.assertEqual(address_to_script('tb1qqqqqp399et2xygdj5xreqhjjvcmzhxw4aywxecjdzew6hylgvsesrxh6hy'), '0020000000c4a5cad46221b2a187905e5266362b99d5e91c6ce24d165dab93e86433')
         self.assertEqual(address_to_script('tb1pqqqqp399et2xygdj5xreqhjjvcmzhxw4aywxecjdzew6hylgvsesf3hn0c'), '5120000000c4a5cad46221b2a187905e5266362b99d5e91c6ce24d165dab93e86433')
 
+    def test_address_to_script(self):
+        # the valid segwit vectors: test_address_to_script_segwit (skipped). Testnet base58 versions are Bitcoin's.
         # invalid addresses (from BIP-0173)
         self.assertFalse(is_address('tc1qw508d6qejxtdg4y5r3zarvary0c5xw7kg3g4ty'))
         self.assertFalse(is_address('bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t5'))
@@ -1138,33 +1257,50 @@ class Test_keyImport(ElectrumTestCase):
             self.assertEqual(priv_details['txin_type'], txin_type)
             self.assertEqual(priv_details['compressed'], compressed)
 
+    def b58_vectors(self):
+        """The base58 rows, with the address of this chain (upstream's hash and scripthash)."""
+        return [dict(d, address=chain_b58(d['address']), btc_address=d['address'])
+                for d in self.priv_pub_addr if d['addr_encoding'] == 'base58']
+
+    def bech32_vectors(self):
+        return [d for d in self.priv_pub_addr if d['addr_encoding'] == 'bech32']
+
     def test_address_from_private_key(self):
-        for priv_details in self.priv_pub_addr:
+        rows = self.b58_vectors()
+        self.assertEqual(7, len(rows))
+        for priv_details in rows:
             addr2 = address_from_private_key(priv_details['priv'])
             self.assertEqual(priv_details['address'], addr2)
 
+    @unittest.skip(NO_SEGWIT)
+    def test_address_from_private_key_segwit(self):
+        for priv_details in self.bech32_vectors():
+            self.assertEqual(priv_details['address'], address_from_private_key(priv_details['priv']))
+
     def test_is_valid_address(self):
-        for priv_details in self.priv_pub_addr:
+        for priv_details in self.b58_vectors():
             addr = priv_details['address']
             self.assertFalse(is_address(priv_details['priv']))
             self.assertFalse(is_address(priv_details['pub']))
             self.assertTrue(is_address(addr))
+            self.assertFalse(is_address(priv_details['btc_address']))  # Bitcoin's version byte
 
-            is_enc_b58 = priv_details['addr_encoding'] == 'base58'
-            self.assertEqual(is_enc_b58, is_b58_address(addr))
+            self.assertTrue(is_b58_address(addr))
+            self.assertFalse(is_segwit_address(addr))
 
-            is_enc_bech32 = priv_details['addr_encoding'] == 'bech32'
-            self.assertEqual(is_enc_bech32, is_segwit_address(addr))
+        for priv_details in self.bech32_vectors():
+            self.assertFalse(is_address(priv_details['address']))  # bc1: not an address of this chain
 
         self.assertFalse(is_address("not an address"))
 
     def test_is_address_bad_checksums(self):
-        self.assertTrue(is_address('1819s5TxxbBtuRPr3qYskMVC8sb1pqapWx'))
-        self.assertFalse(is_address('1819s5TxxbBtuRPr3qYskMVC8sb1pqapWw'))
+        for btc in ('1819s5TxxbBtuRPr3qYskMVC8sb1pqapWx', '3LrjLVnngqnaJeo3BQwMBg34iqYsjZjQUe'):
+            addr = chain_b58(btc)
+            self.assertTrue(is_address(addr))
+            self.assertFalse(is_address(bad_checksum(addr)))
 
-        self.assertTrue(is_address('3LrjLVnngqnaJeo3BQwMBg34iqYsjZjQUe'))
-        self.assertFalse(is_address('3LrjLVnngqnaJeo3BQwMBg34iqYsjZjQUd'))
-
+    @unittest.skip(NO_SEGWIT)
+    def test_is_address_bad_checksums_segwit(self):
         self.assertTrue(is_address('bc1qxq64lrwt02hm7tu25lr3hm9tgzh58snfe67yt6'))
         self.assertFalse(is_address('bc1qxq64lrwt02hm7tu25lr3hm9tgzh58snfe67yt5'))
 
@@ -1183,9 +1319,15 @@ class Test_keyImport(ElectrumTestCase):
             self.assertEqual(priv_details['exported_privkey'], priv2)
 
     def test_address_to_scripthash(self):
-        for priv_details in self.priv_pub_addr:
+        # same hash, same script: upstream's scripthash
+        for priv_details in self.b58_vectors():
             sh = address_to_scripthash(priv_details['address'])
             self.assertEqual(priv_details['scripthash'], sh)
+
+    @unittest.skip(NO_SEGWIT)
+    def test_address_to_scripthash_segwit(self):
+        for priv_details in self.bech32_vectors():
+            self.assertEqual(priv_details['scripthash'], address_to_scripthash(priv_details['address']))
 
     def test_is_minikey(self):
         for priv_details in self.priv_pub_addr:

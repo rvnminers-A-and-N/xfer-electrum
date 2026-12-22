@@ -7,6 +7,7 @@ from decimal import Decimal
 import time
 from io import StringIO
 import asyncio
+import unittest
 
 from electrum.storage import WalletStorage
 from electrum.wallet_db import FINAL_SEED_VERSION
@@ -19,7 +20,18 @@ from electrum.wallet_db import WalletDB
 from electrum.simple_config import SimpleConfig
 from electrum import util
 
+from electrum.mnemonic import SegwitNotSupported, seed_type
+
 from . import ElectrumTestCase
+from .test_bitcoin import chain_b58, chain_p2pkh_of_p2wpkh
+
+# Upstream's standard Electrum seed and its keys (test_wallet_vertical.test_electrum_seed_standard).
+# Its first Bitcoin address is 1NNkttn1YvVGdqBW4PR6zvc3Zx3H5owKRf; here it is the same hash160 with this
+# chain's version byte. (Upstream's tests here used a segwit seed, which this chain refuses.)
+STANDARD_SEED = 'cycle rocket west magnet parrot shuffle foot correct salt library feed song'
+STANDARD_XPRV = 'xprv9s21ZrQH143K32jECVM729vWgGq4mUDJCk1ozqAStTphzQtCTuoFmFafNoG1g55iCnBTXUzz3zWnDb5CVLGiFvmaZjuazHDL8a81cPQ8KL6'
+STANDARD_XPUB = 'xpub661MyMwAqRbcFWohJWt7PHsFEJfZAvw9ZxwQoDa4SoMgsDDM1T7WK3u9E4edkC4ugRnZ8E4xDZRpk8Rnts3Nbt97dPwT52CwBdDWroaZf8U'
+STANDARD_ADDR0 = '1NNkttn1YvVGdqBW4PR6zvc3Zx3H5owKRf'
 
 
 class FakeSynchronizer(object):
@@ -131,19 +143,20 @@ class TestFiat(ElectrumTestCase):
         self.fx = FakeFxThread(FakeExchange(Decimal('1000.001')))
         default_fiat = Abstract_Wallet.default_fiat_value(self.wallet, txid, self.fx, self.value_sat)
         self.assertEqual(Decimal('1000.001'), default_fiat)
-        self.assertEqual('1 000.00', self.fx.ccy_amount_str(default_fiat, add_thousands_sep=True))
+        # this fork shows two more decimals than the currency's (fractions of a cent: exchange_rate.ccy_amount_str)
+        self.assertEqual('1 000.0010', self.fx.ccy_amount_str(default_fiat, add_thousands_sep=True))
 
     def test_save_fiat_and_reset(self):
         self.assertEqual(False, Abstract_Wallet.set_fiat_value(self.wallet, txid, ccy, '1000.01', self.fx, self.value_sat))
         saved = self.fiat_value[ccy][txid]
-        self.assertEqual('1 000.01', self.fx.ccy_amount_str(Decimal(saved), add_thousands_sep=True))
+        self.assertEqual('1 000.0100', self.fx.ccy_amount_str(Decimal(saved), add_thousands_sep=True))
         self.assertEqual(True,       Abstract_Wallet.set_fiat_value(self.wallet, txid, ccy, '', self.fx, self.value_sat))
         self.assertNotIn(txid, self.fiat_value[ccy])
         # even though we are not setting it to the exact fiat value according to the exchange rate, precision is truncated away
-        self.assertEqual(True, Abstract_Wallet.set_fiat_value(self.wallet, txid, ccy, '1 000.002', self.fx, self.value_sat))
+        self.assertEqual(True, Abstract_Wallet.set_fiat_value(self.wallet, txid, ccy, '1 000.00102', self.fx, self.value_sat))
 
     def test_too_high_precision_value_resets_with_no_saved_value(self):
-        self.assertEqual(True, Abstract_Wallet.set_fiat_value(self.wallet, txid, ccy, '1 000.001', self.fx, self.value_sat))
+        self.assertEqual(True, Abstract_Wallet.set_fiat_value(self.wallet, txid, ccy, '1 000.00101', self.fx, self.value_sat))
 
     def test_empty_resets(self):
         self.assertEqual(True, Abstract_Wallet.set_fiat_value(self.wallet, txid, ccy, '', self.fx, self.value_sat))
@@ -152,6 +165,44 @@ class TestFiat(ElectrumTestCase):
     def test_save_garbage(self):
         self.assertEqual(False, Abstract_Wallet.set_fiat_value(self.wallet, txid, ccy, 'garbage', self.fx, self.value_sat))
         self.assertNotIn(ccy, self.fiat_value)
+
+
+class TestSetUpFailureDoesNotHang(unittest.TestCase):
+    '''A failing setUp (TestFiat's once did) skips tearDown: the ElectrumTestCase lock must still be released,
+    or the next test waits on it for ever. A lock that is still held fails the test after TEST_LOCK_TIMEOUT.'''
+
+    class Broken(ElectrumTestCase):
+        def setUp(self):
+            super().setUp()
+            raise AssertionError('setUp fails')
+
+        def test_x(self):
+            pass
+
+    class Next(ElectrumTestCase):
+        TEST_LOCK_TIMEOUT = 1
+
+        def test_x(self):
+            pass
+
+    def test_lock_released_after_setup_failure(self):
+        result = unittest.TestResult()
+        self.Broken('test_x').run(result)
+        self.Next('test_x').run(result)
+        self.assertEqual(2, result.testsRun)
+        self.assertEqual(1, len(result.failures) + len(result.errors))
+        self.assertIn('setUp fails', (result.failures + result.errors)[0][1])
+        self.assertFalse(ElectrumTestCase._test_lock.locked())
+
+    def test_held_lock_times_out(self):
+        result = unittest.TestResult()
+        self.assertTrue(ElectrumTestCase._test_lock.acquire(timeout=5))
+        try:
+            self.Next('test_x').run(result)
+        finally:
+            ElectrumTestCase._test_lock.release()
+        self.assertEqual(1, len(result.errors))
+        self.assertIn('lock still held', result.errors[0][1])
 
 
 class TestCreateRestoreWallet(WalletTestCase):
@@ -168,8 +219,10 @@ class TestCreateRestoreWallet(WalletTestCase):
                               config=self.config)
         wallet = d['wallet']  # type: Standard_Wallet
 
-        # lightning initialization
-        self.assertTrue(wallet.db.get('lightning_xprv').startswith('zprv'))
+        # a standard seed (this chain has no segwit addresses), so no deterministic lightning key
+        self.assertEqual('standard', seed_type(d['seed']))
+        self.assertEqual('p2pkh', wallet.txin_type)
+        self.assertIsNone(wallet.db.get('lightning_xprv'))
 
         wallet.check_password(password)
         self.assertEqual(passphrase, wallet.keystore.get_passphrase(password))
@@ -177,7 +230,7 @@ class TestCreateRestoreWallet(WalletTestCase):
         self.assertEqual(encrypt_file, wallet.storage.is_encrypted())
 
     async def test_restore_wallet_from_text_mnemonic(self):
-        text = 'bitter grass shiver impose acquire brush forget axis eager alone wine silver'
+        text = STANDARD_SEED
         passphrase = 'mypassphrase'
         password = 'mypassword'
         encrypt_file = True
@@ -192,10 +245,12 @@ class TestCreateRestoreWallet(WalletTestCase):
         self.assertEqual(passphrase, wallet.keystore.get_passphrase(password))
         self.assertEqual(text, wallet.keystore.get_seed(password))
         self.assertEqual(encrypt_file, wallet.storage.is_encrypted())
-        self.assertEqual('bc1q2ccr34wzep58d4239tl3x3734ttle92a8srmuw', wallet.get_receiving_addresses()[0])
+        # the passphrase changes the keys: the first address is not the passphrase-less one
+        self.assertNotEqual(chain_b58(STANDARD_ADDR0), wallet.get_receiving_addresses()[0])
+        self.assertEqual('p2pkh', wallet.txin_type)
 
     async def test_restore_wallet_from_text_no_storage(self):
-        text = 'bitter grass shiver impose acquire brush forget axis eager alone wine silver'
+        text = STANDARD_SEED
         d = restore_wallet_from_text(
             text,
             path=None,
@@ -205,60 +260,69 @@ class TestCreateRestoreWallet(WalletTestCase):
         wallet = d['wallet']  # type: Standard_Wallet
         self.assertEqual(None, wallet.storage)
         self.assertEqual(text, wallet.keystore.get_seed(None))
-        self.assertEqual('bc1q3g5tmkmlvxryhh843v4dz026avatc0zzr6h3af', wallet.get_receiving_addresses()[0])
+        self.assertEqual(chain_b58(STANDARD_ADDR0), wallet.get_receiving_addresses()[0])
 
     async def test_restore_wallet_from_text_xpub(self):
-        text = 'zpub6nydoME6CFdJtMpzHW5BNoPz6i6XbeT9qfz72wsRqGdgGEYeivso6xjfw8cGcCyHwF7BNW4LDuHF35XrZsovBLWMF4qXSjmhTXYiHbWqGLt'
+        text = STANDARD_XPUB
         d = restore_wallet_from_text(text, path=self.wallet_path, gap_limit=1, config=self.config)
         wallet = d['wallet']  # type: Standard_Wallet
         self.assertEqual(text, wallet.keystore.get_master_public_key())
-        self.assertEqual('bc1q2ccr34wzep58d4239tl3x3734ttle92a8srmuw', wallet.get_receiving_addresses()[0])
+        self.assertEqual(chain_b58(STANDARD_ADDR0), wallet.get_receiving_addresses()[0])
+
+    async def test_restore_wallet_from_text_segwit_xpub_is_refused(self):
+        text = 'zpub6nydoME6CFdJtMpzHW5BNoPz6i6XbeT9qfz72wsRqGdgGEYeivso6xjfw8cGcCyHwF7BNW4LDuHF35XrZsovBLWMF4qXSjmhTXYiHbWqGLt'
+        with self.assertRaises(SegwitNotSupported):
+            restore_wallet_from_text(text, path=self.wallet_path, gap_limit=1, config=self.config)
+        self.assertFalse(os.path.exists(self.wallet_path))
 
     async def test_restore_wallet_from_text_xkey_that_is_also_a_valid_electrum_seed_by_chance(self):
         text = 'yprvAJBpuoF4FKpK92ofzQ7ge6VJMtorow3maAGPvPGj38ggr2xd1xCrC9ojUVEf9jhW5L9SPu6fU2U3o64cLrRQ83zaQGNa6YP3ajZS6hHNPXj'
-        d = restore_wallet_from_text(text, path=self.wallet_path, gap_limit=1, config=self.config)
-        wallet = d['wallet']  # type: Standard_Wallet
-        self.assertEqual(text, wallet.keystore.get_master_private_key(password=None))
-        self.assertEqual('3Pa4hfP3LFWqa2nfphYaF7PZfdJYNusAnp', wallet.get_receiving_addresses()[0])
+        self.assertTrue(seed_type(text))  # it is also an Electrum seed...
+        # ...but is read as a master key first. A yprv is a segwit key, which this chain refuses.
+        with self.assertRaises(SegwitNotSupported) as ctx:
+            restore_wallet_from_text(text, path=self.wallet_path, gap_limit=1, config=self.config)
+        self.assertIn('master key', str(ctx.exception))
 
     async def test_restore_wallet_from_text_xprv(self):
-        text = 'zprvAZzHPqhCMt51fskXBUYB1fTFYgG3CBjJUT4WEZTpGw6hPSDWBPZYZARC5sE9xAcX8NeWvvucFws8vZxEa65RosKAhy7r5MsmKTxr3hmNmea'
+        text = STANDARD_XPRV
         d = restore_wallet_from_text(text, path=self.wallet_path, gap_limit=1, config=self.config)
         wallet = d['wallet']  # type: Standard_Wallet
         self.assertEqual(text, wallet.keystore.get_master_private_key(password=None))
-        self.assertEqual('bc1q2ccr34wzep58d4239tl3x3734ttle92a8srmuw', wallet.get_receiving_addresses()[0])
+        self.assertEqual(chain_b58(STANDARD_ADDR0), wallet.get_receiving_addresses()[0])
 
     async def test_restore_wallet_from_text_addresses(self):
-        text = 'bc1q2ccr34wzep58d4239tl3x3734ttle92a8srmuw bc1qnp78h78vp92pwdwq5xvh8eprlga5q8gu66960c'
+        addr1 = chain_p2pkh_of_p2wpkh('bc1q2ccr34wzep58d4239tl3x3734ttle92a8srmuw')
+        addr2 = chain_p2pkh_of_p2wpkh('bc1qnp78h78vp92pwdwq5xvh8eprlga5q8gu66960c')
+        text = f'{addr1} {addr2}'
         d = restore_wallet_from_text(text, path=self.wallet_path, config=self.config)
         wallet = d['wallet']  # type: Imported_Wallet
-        self.assertEqual('bc1q2ccr34wzep58d4239tl3x3734ttle92a8srmuw', wallet.get_receiving_addresses()[0])
+        self.assertEqual(addr1, wallet.get_receiving_addresses()[0])
         self.assertEqual(2, len(wallet.get_receiving_addresses()))
         # also test addr deletion
-        wallet.delete_address('bc1qnp78h78vp92pwdwq5xvh8eprlga5q8gu66960c')
+        wallet.delete_address(addr2)
         self.assertEqual(1, len(wallet.get_receiving_addresses()))
 
     async def test_restore_wallet_from_text_privkeys(self):
-        text = 'p2wpkh:L4jkdiXszG26SUYvwwJhzGwg37H2nLhrbip7u6crmgNeJysv5FHL p2wpkh:L24GxnN7NNUAfCXA6hFzB1jt59fYAAiFZMcLaJ2ZSawGpM3uqhb1'
+        text = 'p2pkh:L4jkdiXszG26SUYvwwJhzGwg37H2nLhrbip7u6crmgNeJysv5FHL p2pkh:L24GxnN7NNUAfCXA6hFzB1jt59fYAAiFZMcLaJ2ZSawGpM3uqhb1'
         d = restore_wallet_from_text(text, path=self.wallet_path, config=self.config)
         wallet = d['wallet']  # type: Imported_Wallet
         addr0 = wallet.get_receiving_addresses()[0]
-        self.assertEqual('bc1q2ccr34wzep58d4239tl3x3734ttle92a8srmuw', addr0)
-        self.assertEqual('p2wpkh:L4jkdiXszG26SUYvwwJhzGwg37H2nLhrbip7u6crmgNeJysv5FHL',
+        self.assertEqual(chain_p2pkh_of_p2wpkh('bc1q2ccr34wzep58d4239tl3x3734ttle92a8srmuw'), addr0)
+        self.assertEqual('p2pkh:L4jkdiXszG26SUYvwwJhzGwg37H2nLhrbip7u6crmgNeJysv5FHL',
                          wallet.export_private_key(addr0, password=None))
         self.assertEqual(2, len(wallet.get_receiving_addresses()))
         # also test addr deletion
-        wallet.delete_address('bc1qnp78h78vp92pwdwq5xvh8eprlga5q8gu66960c')
+        wallet.delete_address(chain_p2pkh_of_p2wpkh('bc1qnp78h78vp92pwdwq5xvh8eprlga5q8gu66960c'))
         self.assertEqual(1, len(wallet.get_receiving_addresses()))
 
 
 class TestWalletPassword(WalletTestCase):
 
     async def test_update_password_of_imported_wallet(self):
-        wallet_str = '{"addr_history":{"1364Js2VG66BwRdkaoxAaFtdPb1eQgn8Dr":[],"15CyDgLffJsJgQrhcyooFH4gnVDG82pUrA":[],"1Exet2BhHsFxKTwhnfdsBMkPYLGvobxuW6":[]},"addresses":{"change":[],"receiving":["1364Js2VG66BwRdkaoxAaFtdPb1eQgn8Dr","1Exet2BhHsFxKTwhnfdsBMkPYLGvobxuW6","15CyDgLffJsJgQrhcyooFH4gnVDG82pUrA"]},"keystore":{"keypairs":{"0344b1588589958b0bcab03435061539e9bcf54677c104904044e4f8901f4ebdf5":"L2sED74axVXC4H8szBJ4rQJrkfem7UMc6usLCPUoEWxDCFGUaGUM","0389508c13999d08ffae0f434a085f4185922d64765c0bff2f66e36ad7f745cc5f":"L3Gi6EQLvYw8gEEUckmqawkevfj9s8hxoQDFveQJGZHTfyWnbk1U","04575f52b82f159fa649d2a4c353eb7435f30206f0a6cb9674fbd659f45082c37d559ffd19bea9c0d3b7dcc07a7b79f4cffb76026d5d4dff35341efe99056e22d2":"5JyVyXU1LiRXATvRTQvR9Kp8Rx1X84j2x49iGkjSsXipydtByUq"},"type":"imported"},"pruned_txo":{},"seed_version":13,"stored_height":-1,"transactions":{},"tx_fees":{},"txi":{},"txo":{},"use_encryption":false,"verified_tx3":{},"wallet_type":"standard","winpos-qt":[100,100,840,405]}'
-        storage = WalletStorage(self.wallet_path)
-        db = WalletDB(wallet_str, storage=storage, manual_upgrades=False)
-        wallet = Wallet(db, config=self.config)
+        # Upstream loads a seed_version 13 wallet file here, which this wallet cannot open; the same
+        # keys restored here make the same kind of wallet, unencrypted and without a password.
+        wallet = restore_wallet_from_text('L2sED74axVXC4H8szBJ4rQJrkfem7UMc6usLCPUoEWxDCFGUaGUM L3Gi6EQLvYw8gEEUckmqawkevfj9s8hxoQDFveQJGZHTfyWnbk1U 5JyVyXU1LiRXATvRTQvR9Kp8Rx1X84j2x49iGkjSsXipydtByUq', path=self.wallet_path, config=self.config,
+                                          encrypt_file=False)['wallet']
 
         wallet.check_password(None)
 
@@ -271,10 +335,10 @@ class TestWalletPassword(WalletTestCase):
         wallet.check_password("1234")
 
     async def test_update_password_of_standard_wallet(self):
-        wallet_str = '''{"addr_history":{"12ECgkzK6gHouKAZ7QiooYBuk1CgJLJxes":[],"12iR43FPb5M7sw4Mcrr5y1nHKepg9EtZP1":[],"13HT1pfWctsSXVFzF76uYuVdQvcAQ2MAgB":[],"13kG9WH9JqS7hyCcVL1ssLdNv4aXocQY9c":[],"14Tf3qiiHJXStSU4KmienAhHfHq7FHpBpz":[],"14gmBxYV97mzYwWdJSJ3MTLbTHVegaKrcA":[],"15FGuHvRssu1r8fCw98vrbpfc3M4xs5FAV":[],"17oJzweA2gn6SDjsKgA9vUD5ocT1sSnr2Z":[],"18hNcSjZzRcRP6J2bfFRxp9UfpMoC4hGTv":[],"18n9PFxBjmKCGhd4PCDEEqYsi2CsnEfn2B":[],"19a98ZfEezDNbCwidVigV5PAJwrR2kw4Jz":[],"19z3j2ELqbg2pR87byCCt3BCyKR7rc3q8G":[],"1A3XSmvLQvePmvm7yctsGkBMX9ZKKXLrVq":[],"1CmhFe2BN1h9jheFpJf4v39XNPj8F9U6d":[],"1DuphhHUayKzbkdvjVjf5dtjn2ACkz4zEs":[],"1E4ygSNJpWL2uPXZHBptmU2LqwZTqb1Ado":[],"1GTDSjkVc9vaaBBBGNVqTANHJBcoT5VW9z":[],"1GWqgpThAuSq3tDg6uCoLQxPXQNnU8jZ52":[],"1GhmpwqSF5cqNgdr9oJMZx8dKxPRo4pYPP":[],"1J5TTUQKhwehEACw6Jjte1E22FVrbeDmpv":[],"1JWySzjzJhsETUUcqVZHuvQLA7pfFfmesb":[],"1KQHxcy3QUHAWMHKUtJjqD9cMKXcY2RTwZ":[],"1KoxZfc2KsgovjGDxwqanbFEA76uxgYH4G":[],"1KqVEPXdpbYvEbwsZcEKkrA4A2jsgj9hYN":[],"1N16yDSYe76c5A3CoVoWAKxHeAUc8Jhf9J":[],"1Pm8JBhzUJDqeQQKrmnop1Frr4phe1jbTt":[]},"addresses":{"change":["1GhmpwqSF5cqNgdr9oJMZx8dKxPRo4pYPP","1GTDSjkVc9vaaBBBGNVqTANHJBcoT5VW9z","15FGuHvRssu1r8fCw98vrbpfc3M4xs5FAV","1A3XSmvLQvePmvm7yctsGkBMX9ZKKXLrVq","19z3j2ELqbg2pR87byCCt3BCyKR7rc3q8G","1JWySzjzJhsETUUcqVZHuvQLA7pfFfmesb"],"receiving":["14gmBxYV97mzYwWdJSJ3MTLbTHVegaKrcA","13HT1pfWctsSXVFzF76uYuVdQvcAQ2MAgB","19a98ZfEezDNbCwidVigV5PAJwrR2kw4Jz","1J5TTUQKhwehEACw6Jjte1E22FVrbeDmpv","1Pm8JBhzUJDqeQQKrmnop1Frr4phe1jbTt","13kG9WH9JqS7hyCcVL1ssLdNv4aXocQY9c","1KQHxcy3QUHAWMHKUtJjqD9cMKXcY2RTwZ","12ECgkzK6gHouKAZ7QiooYBuk1CgJLJxes","12iR43FPb5M7sw4Mcrr5y1nHKepg9EtZP1","14Tf3qiiHJXStSU4KmienAhHfHq7FHpBpz","1KqVEPXdpbYvEbwsZcEKkrA4A2jsgj9hYN","17oJzweA2gn6SDjsKgA9vUD5ocT1sSnr2Z","1E4ygSNJpWL2uPXZHBptmU2LqwZTqb1Ado","18hNcSjZzRcRP6J2bfFRxp9UfpMoC4hGTv","1KoxZfc2KsgovjGDxwqanbFEA76uxgYH4G","18n9PFxBjmKCGhd4PCDEEqYsi2CsnEfn2B","1CmhFe2BN1h9jheFpJf4v39XNPj8F9U6d","1DuphhHUayKzbkdvjVjf5dtjn2ACkz4zEs","1GWqgpThAuSq3tDg6uCoLQxPXQNnU8jZ52","1N16yDSYe76c5A3CoVoWAKxHeAUc8Jhf9J"]},"keystore":{"seed":"cereal wise two govern top pet frog nut rule sketch bundle logic","type":"bip32","xprv":"xprv9s21ZrQH143K29XjRjUs6MnDB9wXjXbJP2kG1fnRk8zjdDYWqVkQYUqaDtgZp5zPSrH5PZQJs8sU25HrUgT1WdgsPU8GbifKurtMYg37d4v","xpub":"xpub661MyMwAqRbcEdcCXm1sTViwjBn28zK9kFfrp4C3JUXiW1sfP34f6HA45B9yr7EH5XGzWuTfMTdqpt9XPrVQVUdgiYb5NW9m8ij1FSZgGBF"},"pruned_txo":{},"seed_type":"standard","seed_version":13,"stored_height":-1,"transactions":{},"tx_fees":{},"txi":{},"txo":{},"use_encryption":false,"verified_tx3":{},"wallet_type":"standard","winpos-qt":[619,310,840,405]}'''
-        storage = WalletStorage(self.wallet_path)
-        db = WalletDB(wallet_str, storage=storage, manual_upgrades=False)
-        wallet = Wallet(db, config=self.config)
+        # Upstream loads a seed_version 13 wallet file here, which this wallet cannot open; the same
+        # keys restored here make the same kind of wallet, unencrypted and without a password.
+        wallet = restore_wallet_from_text('cereal wise two govern top pet frog nut rule sketch bundle logic', path=self.wallet_path, config=self.config,
+                                          encrypt_file=False)['wallet']
 
         wallet.check_password(None)
 
@@ -286,10 +350,10 @@ class TestWalletPassword(WalletTestCase):
         wallet.check_password("1234")
 
     async def test_update_password_with_app_restarts(self):
-        wallet_str = '{"addr_history":{"1364Js2VG66BwRdkaoxAaFtdPb1eQgn8Dr":[],"15CyDgLffJsJgQrhcyooFH4gnVDG82pUrA":[],"1Exet2BhHsFxKTwhnfdsBMkPYLGvobxuW6":[]},"addresses":{"change":[],"receiving":["1364Js2VG66BwRdkaoxAaFtdPb1eQgn8Dr","1Exet2BhHsFxKTwhnfdsBMkPYLGvobxuW6","15CyDgLffJsJgQrhcyooFH4gnVDG82pUrA"]},"keystore":{"keypairs":{"0344b1588589958b0bcab03435061539e9bcf54677c104904044e4f8901f4ebdf5":"L2sED74axVXC4H8szBJ4rQJrkfem7UMc6usLCPUoEWxDCFGUaGUM","0389508c13999d08ffae0f434a085f4185922d64765c0bff2f66e36ad7f745cc5f":"L3Gi6EQLvYw8gEEUckmqawkevfj9s8hxoQDFveQJGZHTfyWnbk1U","04575f52b82f159fa649d2a4c353eb7435f30206f0a6cb9674fbd659f45082c37d559ffd19bea9c0d3b7dcc07a7b79f4cffb76026d5d4dff35341efe99056e22d2":"5JyVyXU1LiRXATvRTQvR9Kp8Rx1X84j2x49iGkjSsXipydtByUq"},"type":"imported"},"pruned_txo":{},"seed_version":13,"stored_height":-1,"transactions":{},"tx_fees":{},"txi":{},"txo":{},"use_encryption":false,"verified_tx3":{},"wallet_type":"standard","winpos-qt":[100,100,840,405]}'
-        storage = WalletStorage(self.wallet_path)
-        db = WalletDB(wallet_str, storage=storage, manual_upgrades=False)
-        wallet = Wallet(db, config=self.config)
+        # Upstream loads a seed_version 13 wallet file here, which this wallet cannot open; the same
+        # keys restored here make the same kind of wallet, unencrypted and without a password.
+        wallet = restore_wallet_from_text('L2sED74axVXC4H8szBJ4rQJrkfem7UMc6usLCPUoEWxDCFGUaGUM L3Gi6EQLvYw8gEEUckmqawkevfj9s8hxoQDFveQJGZHTfyWnbk1U 5JyVyXU1LiRXATvRTQvR9Kp8Rx1X84j2x49iGkjSsXipydtByUq', path=self.wallet_path, config=self.config,
+                                          encrypt_file=False)['wallet']
         await wallet.stop()
 
         storage = WalletStorage(self.wallet_path)

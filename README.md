@@ -1,33 +1,31 @@
-This software will no longer be updated by me. If you'd like to maintain this software, please reach out.
+# Xfer Electrum - Lightweight Xfer (X Coin) client
 
-_(If you've come here looking to simply run Electrum Ravencoin, you may download a prebuilt binary for
-[windows](https://github.com/Electrum-RVN-SIG/electrum-ravencoin/releases/download/v1.2.1/electrum-ravencoin-v1.2.1-setup.exe),
-[linux](https://github.com/Electrum-RVN-SIG/electrum-ravencoin/releases/download/v1.2.1/electrum-ravencoin-v1.2.1-x86_64.AppImage), and
-[mac](https://github.com/Electrum-RVN-SIG/electrum-ravencoin/releases/download/v1.2.0/electrum-ravencoin-v1.2.0.dmg)
-[or see other options](https://github.com/Electrum-RVN-SIG/electrum-ravencoin/releases/latest).)_
+Xfer Electrum is a light wallet for [Xfer (X Coin)](https://github.com/NiftyRaven/x-coin):
+X addresses, Xfer's assets (sub assets, unique assets, message channels,
+transfers and reissues) and payment URIs (`xcoin:`), talking to an
+[Xfer ElectrumX](https://github.com/rvnminers-A-and-N/xfer-electrumx) server.
+Main net is the default; `--testnet` and `--regtest` pick Xfer's other nets.
 
-Migrating from versions earlier than v1.0.0? Read the release notes for [that version](https://github.com/Electrum-RVN-SIG/electrum-ravencoin/releases/tag/v1.0.1).
-
-# Electrum Ravencoin - Lightweight Ravencoin client
+Xfer has no mining, no restricted assets and no qualifiers, and its root
+assets come from the protocol (one per linked X account), so the wallet does
+not offer to issue those. Joining the lottery needs the node's own wallet.
 
 ```
 Licence: MIT Licence
-Author: Thomas Voegtlin
 Language: Python (>= 3.8)
-Homepage: https://electrum.org/
+BIP44 coin type: 3844
 ```
 
-[![Build Status](https://api.cirrus-ci.com/github/spesmilo/electrum.svg?branch=master)](https://cirrus-ci.com/github/spesmilo/electrum)
-[![Test coverage statistics](https://coveralls.io/repos/github/spesmilo/electrum/badge.svg?branch=master)](https://coveralls.io/github/spesmilo/electrum?branch=master)
-[![Help translate Electrum online](https://d322cqt584bo4o.cloudfront.net/electrum/localized.svg)](https://crowdin.com/project/electrum)
+## Credit
 
-## Run your own server!
+Built on [Electrum Ravencoin](https://github.com/Electrum-RVN-SIG/electrum-ravencoin)
+by kralverde and the Electrum-RVN-SIG, itself built on
+[Electrum](https://electrum.org/) by Thomas Voegtlin and the Electrum
+developers. Their history is kept in this repository; see AUTHORS and LICENCE.
 
-https://github.com/Electrum-RVN-SIG/electrumx-ravencoin
+## Running a server
 
-## Need help?
-
-Find @kralverde on [discord](https://discord.com/invite/jn6uhur).
+Xfer ElectrumX: https://github.com/rvnminers-A-and-N/xfer-electrumx (`COIN=Xfer`).
 
 ## Getting started
 

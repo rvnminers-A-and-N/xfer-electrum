@@ -210,9 +210,33 @@ def get_error_for_asset_name(asset: str) -> Optional[str]:
     elif re.match(_RESTRICTED_INDICATOR, asset): return get_error_for_asset_typed(asset, AssetType.RESTRICTED)
     else: return get_error_for_asset_typed(asset, AssetType.SUB if _isAssetNameASubAsset(asset) else AssetType.ROOT)
 
+def get_asset_type_of_name(asset: str) -> AssetType:
+    '''The kind of asset a well-formed name is, by its marks.'''
+    if re.match(_UNIQUE_INDICATOR, asset): return AssetType.UNIQUE
+    elif re.match(_MSG_CHANNEL_INDICATOR, asset): return AssetType.MSG_CHANNEL
+    elif re.match(_OWNER_INDICATOR, asset): return AssetType.OWNER
+    elif re.match(_QUALIFIER_INDICATOR, asset): return AssetType.QUALIFIER
+    elif re.match(_SUB_QUALIFIER_INDICATOR, asset): return AssetType.SUB_QUALIFIER
+    elif re.match(_RESTRICTED_INDICATOR, asset): return AssetType.RESTRICTED
+    return AssetType.SUB if _isAssetNameASubAsset(asset) else AssetType.ROOT
+
+def get_issue_refusal(asset_type: AssetType) -> Optional[str]:
+    '''Why the current chain refuses a user's issue of this kind of asset, or None.
+
+    Xfer assigns roots to signed-in X accounts by its own protocol (a
+    burn-issued root is invalid there) and has restricted assets and
+    qualifiers switched off.'''
+    if asset_type.name not in constants.net.ISSUE_REFUSED:
+        return None
+    if asset_type == AssetType.ROOT:
+        return _('{} assigns main assets to accounts itself; a wallet cannot issue one.').format(constants.net.LONG_NAME)
+    return _('{} does not have this kind of asset.').format(constants.net.LONG_NAME)
+
 def generate_create_script(address: str, asset: str, amount: int, divisions: int, reissuable: bool, associated_data: Optional[bytes]) -> 'str':
     if get_error_for_asset_name(asset):
         raise AssetException('Bad asset')
+    if refusal := get_issue_refusal(get_asset_type_of_name(asset)):
+        raise AssetException(refusal)
     if not amount > 0 or amount > DEFAULT_ASSET_AMOUNT_MAX * COIN:
         raise AssetException('Bad amount')
     if divisions < 0 or divisions > 8:

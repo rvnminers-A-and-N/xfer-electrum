@@ -12,6 +12,7 @@ from PyQt5.QtWidgets import (
 )
 
 from electrum.logging import Logger
+from electrum import constants
 from electrum.i18n import _
 
 from .my_treeview import MyMenu
@@ -157,8 +158,10 @@ class AssetTab(QWidget, MessageBoxMixin, Logger):
                 self.create_asset_tab, read_QIcon("unconfirmed.png"), _("Create")
             )
             tabs.addTab(self.reissue_asset_tab, read_QIcon("reissue.png"), _("Reissue"))
-            tabs.addTab(self.qualifiy_tab, read_QIcon("tag.png"), _("Tagging"))
-            tabs.addTab(self.freeze_tab, read_QIcon("freeze.png"), _("Freezing"))
+            # Chains without restricted assets (Xfer) have no tags or freezes.
+            if constants.net.RESTRICTED_ASSETS:
+                tabs.addTab(self.qualifiy_tab, read_QIcon("tag.png"), _("Tagging"))
+                tabs.addTab(self.freeze_tab, read_QIcon("freeze.png"), _("Freezing"))
             tabs.addTab(
                 self.broadcast_tab, read_QIcon("broadcast_send.png"), _("Broadcast")
             )
@@ -168,11 +171,12 @@ class AssetTab(QWidget, MessageBoxMixin, Logger):
             vbox.addWidget(self.tabs)
 
             def on_change_tab(index):
-                if index == 0:
+                widget = tabs.widget(index)
+                if widget is self.view_asset_tab:
                     self.searchable_list = self.view_asset_tab.searchable_list_grouping
-                elif index == 3 and not self.wallet.is_watching_only():
+                elif widget is self.qualifiy_tab and not self.wallet.is_watching_only():
                     self.searchable_list = self.qualifiy_tab.searchable_list_grouping
-                elif index == 4 and not self.wallet.is_watching_only():
+                elif widget is self.freeze_tab and not self.wallet.is_watching_only():
                     self.searchable_list = self.freeze_tab.asset_list
                 else:
                     self.searchable_list = DummySearchableList()

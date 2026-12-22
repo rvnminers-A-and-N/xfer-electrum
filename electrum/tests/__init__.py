@@ -10,6 +10,10 @@ import electrum.logging
 from electrum import constants
 from electrum import util
 
+# The app runs on Xfer; the upstream suites carry Ravencoin vectors, so they run on
+# Ravencoin's main net unless a case picks another net (test_xfer does).
+constants.set_mainnet()
+
 
 # Set this locally to make the test suite run faster.
 # If set, unit tests that would normally test functions with multiple implementations,
@@ -31,6 +35,9 @@ class ElectrumTestCase(unittest.IsolatedAsyncioTestCase):
 
     # some unit tests are modifying globals... so we run sequentially:
     _test_lock = threading.Lock()
+    # Tests run one at a time, so a test only waits for the lock when an earlier one never released it:
+    # fail after this many seconds instead of hanging the whole suite.
+    TEST_LOCK_TIMEOUT = 60
 
     @classmethod
     def setUpClass(cls):
@@ -45,7 +52,13 @@ class ElectrumTestCase(unittest.IsolatedAsyncioTestCase):
             constants.set_mainnet()
 
     def setUp(self):
-        self._test_lock.acquire()
+        if not self._test_lock.acquire(timeout=self.TEST_LOCK_TIMEOUT):
+            raise TimeoutError(f'ElectrumTestCase lock still held after {self.TEST_LOCK_TIMEOUT}s: '
+                               f'an earlier test did not release it')
+        self._test_lock_held = True
+        # unittest skips tearDown when setUp fails (e.g. an assertion in a subclass's setUp): the cleanup still
+        # releases the lock, so the next test doesn't block on it for ever
+        self.addCleanup(self._release_test_lock)
         super().setUp()
         self.electrum_path = tempfile.mkdtemp()
         assert util._asyncio_event_loop is None, "global event loop already set?!"
@@ -62,7 +75,13 @@ class ElectrumTestCase(unittest.IsolatedAsyncioTestCase):
         shutil.rmtree(self.electrum_path)
         super().tearDown()
         util._asyncio_event_loop = None  # cleared here, at the ~last possible moment. asyncTearDown is too early.
-        self._test_lock.release()
+        self._release_test_lock()
+
+    def _release_test_lock(self):
+        if getattr(self, '_test_lock_held', False):
+            self._test_lock_held = False
+            util._asyncio_event_loop = None
+            self._test_lock.release()
 
 
 def as_testnet(func):

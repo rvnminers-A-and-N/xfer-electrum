@@ -692,11 +692,11 @@ def user_dir():
     elif "ANDROID_DATA" in os.environ:
         return android_data_dir()
     elif os.name == "posix":
-        return os.path.join(os.environ["HOME"], ".electrum-ravencoin")
+        return os.path.join(os.environ["HOME"], ".xfer-electrum")
     elif "APPDATA" in os.environ:
-        return os.path.join(os.environ["APPDATA"], "Electrum-Ravencoin")
+        return os.path.join(os.environ["APPDATA"], "Xfer-Electrum")
     elif "LOCALAPPDATA" in os.environ:
-        return os.path.join(os.environ["LOCALAPPDATA"], "Electrum-Ravencoin")
+        return os.path.join(os.environ["LOCALAPPDATA"], "Xfer-Electrum")
     else:
         # raise Exception("No home directory found in environment variables.")
         return
@@ -1027,6 +1027,8 @@ _block_explorer_default_api_loc = {"tx": "tx/", "addr": "address/"}
 def block_explorer_info():
     from . import constants
 
+    if constants.net.COIN != 'ravencoin':
+        return {}  # the hardcoded explorers are Ravencoin's
     if constants.net.NET_NAME == "testnet":
         return testnet_block_explorers
     # elif constants.net.NET_NAME == "signet":
@@ -1418,7 +1420,7 @@ def format_short_id(short_channel_id: Optional[bytes]):
 
 def make_aiohttp_session(proxy: Optional[dict], headers=None, timeout=None):
     if headers is None:
-        headers = {"User-Agent": "Electrum-Ravencoin"}
+        headers = {"User-Agent": "Xfer-Electrum"}
     if timeout is None:
         # The default timeout is high intentionally.
         # DNS on some systems can be really slow, see e.g. #5337

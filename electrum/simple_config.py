@@ -222,7 +222,12 @@ class SimpleConfig(Logger):
             path = self.user_dir()
 
         make_dir(path, allow_symlink=False)
-        if self.get('testnet'):
+        # Xfer Electrum has its own data directory (util.user_dir), so main net
+        # uses it directly; test net and regtest get their own sub-directories.
+        if self.get('regtest'):
+            path = os.path.join(path, 'regtest')
+            make_dir(path, allow_symlink=False)
+        elif self.get('testnet'):
             path = os.path.join(path, 'testnet')
             make_dir(path, allow_symlink=False)
         #elif self.get('regtest'):

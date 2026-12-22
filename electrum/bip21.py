@@ -3,13 +3,25 @@ import re
 from decimal import Decimal
 from typing import Optional
 
-from . import bitcoin
+from . import bitcoin, constants
 from .util import format_satoshis_plain
 from .bitcoin import COIN, TOTAL_COIN_SUPPLY_LIMIT_IN_BTC
 from .lnaddr import lndecode, LnDecodeException
 
 # note: when checking against these, use .lower() to support case-insensitivity
-BITCOIN_BIP21_URI_SCHEME = 'raven'
+# The chain's payment URI scheme (constants.net.URI_SCHEME; Xfer: xcoin). This
+# name is the scheme of the default net, for callers that read it once.
+BITCOIN_BIP21_URI_SCHEME = constants.net.URI_SCHEME
+
+
+def uri_schemes() -> tuple:
+    '''The payment URI schemes the current net reads, the written one first.'''
+    return tuple(constants.net.URI_SCHEMES)
+
+
+def starts_with_uri_scheme(data: str) -> bool:
+    data = data.lower()
+    return any(data.startswith(s + ':') for s in uri_schemes())
 LIGHTNING_URI_SCHEME = 'not_implemented_lightning'
 
 
@@ -29,7 +41,7 @@ def parse_bip21_URI(uri: str) -> dict:
         return {'address': uri}
 
     u = urllib.parse.urlparse(uri)
-    if u.scheme.lower() != BITCOIN_BIP21_URI_SCHEME:
+    if u.scheme.lower() not in uri_schemes():
         raise InvalidBitcoinURI("Not a bitcoin URI")
     address = u.path
 
@@ -117,7 +129,7 @@ def create_bip21_uri(addr, amount_sat: Optional[int], message: Optional[str],
         v = urllib.parse.quote(v)
         query.append(f"{k}={v}")
     p = urllib.parse.ParseResult(
-        scheme=BITCOIN_BIP21_URI_SCHEME,
+        scheme=constants.net.URI_SCHEME,
         netloc='',
         path=addr,
         params='',

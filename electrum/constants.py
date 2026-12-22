@@ -42,8 +42,11 @@ def read_json(filename, default):
     return r
 
 
-GIT_REPO_URL = "https://github.com/Electrum-RVN-SIG/electrum-ravencoin"
-GIT_REPO_ISSUES_URL = "https://github.com/Electrum-RVN-SIG/electrum-ravencoin/issues"
+# Xfer Electrum is built on Electrum Ravencoin (Electrum-RVN-SIG, kralverde),
+# itself built on Electrum (the Electrum developers).
+GIT_REPO_URL = "https://github.com/rvnminers-A-and-N/xfer-electrum"
+GIT_REPO_ISSUES_URL = "https://github.com/rvnminers-A-and-N/xfer-electrum/issues"
+UPSTREAM_GIT_REPO_URL = "https://github.com/Electrum-RVN-SIG/electrum-ravencoin"
 BIP39_WALLET_FORMATS = read_json('bip39_wallet_formats.json', [])
 
 
@@ -90,6 +93,29 @@ class AbstractNet:
     BLOCK_HEIGHT_FIRST_LIGHTNING_CHANNELS: int = 0
     BIP44_COIN_TYPE: int
     LN_REALM_BYTE: int
+    # The coin the net belongs to, as the data directory names it.
+    COIN = 'ravencoin'
+    # The unit burns and fees are paid in, as the asset forms show it.
+    BURN_UNIT = 'RVN'
+    # False on a chain whose blocks carry no proof of work the node checks
+    # (Xfer): headers are then checked for their links alone, and every
+    # header counts as one unit of work, as the node counts them.
+    POW_CHECKED = True
+    # Asset types the chain refuses to have issued by a user, by AssetType
+    # name (Xfer: roots come only from the protocol; restricted assets and
+    # qualifiers are switched off).
+    ISSUE_REFUSED = frozenset()
+    # Restricted assets, qualifiers, tags and freezes exist on the chain.
+    RESTRICTED_ASSETS = True
+    # The name the wallet shows for itself.
+    APP_NAME = 'Electrum Ravencoin'
+    # The payment URI scheme the wallet writes; it reads all of URI_SCHEMES.
+    URI_SCHEME = 'raven'
+    URI_SCHEMES = ('raven',)
+    # The prefix of a signed message, as the node's signmessage hashes it.
+    MESSAGE_MAGIC = b'Raven Signed Message:\n'
+    # Whether the wallet asks a release feed for newer versions.
+    UPDATE_CHECK = True
 
     @classmethod
     def max_legacy_checkpoint(cls) -> int:
@@ -99,6 +125,12 @@ class AbstractNet:
     def max_checkpoint(cls) -> int:
         # DGW Checkpoints start at height 400,000 and are every 2016 blocks after
         return max(0, cls.DGW_CHECKPOINTS_START + (len(cls.DGW_CHECKPOINTS) * cls.DGW_CHECKPOINTS_SPACING) - 1)
+
+    @classmethod
+    def in_dgw_checkpoint_region(cls, height: int) -> bool:
+        '''True inside the DGW checkpoints (headers come in 2016-header chunks there).
+        A net without DGW checkpoints has no such region.'''
+        return bool(cls.DGW_CHECKPOINTS) and cls.DGW_CHECKPOINTS_START <= height <= cls.max_checkpoint()
 
     @classmethod
     def rev_genesis_bytes(cls) -> bytes:
@@ -256,6 +288,112 @@ class RavencoinTestnet(AbstractNet):
     )
 
 
+class XferMainnet(RavencoinMainnet):
+    """Xfer (X Coin, XFER): a fork of Ravencoin 4.8.0 with no mining.
+
+    Blocks are made one a minute by the chain's seed node and pay the
+    winners of a lottery. The node does not check proof of work (every
+    block counts as one unit of work), so neither does the wallet. Headers
+    stay 80 bytes: KAWPOW is moved to 2100-01-01 and never used. Assets
+    are Ravencoin's, but roots are assigned by the protocol to signed-in
+    X accounts (a user's burn-issued root is invalid), and restricted
+    assets, qualifiers and tags are switched off.
+
+    Height 0: the node hashes its genesis with X16R although main net's
+    genesis time is past the X16RV2 switch; with a zero previous hash both
+    algorithms pick BLAKE for every round and give the same hash.
+    """
+    COIN = 'xfer'
+    BURN_UNIT = 'XFER'
+    POW_CHECKED = False
+    ISSUE_REFUSED = frozenset({'ROOT', 'QUALIFIER', 'SUB_QUALIFIER', 'RESTRICTED'})
+    RESTRICTED_ASSETS = False
+    APP_NAME = 'Xfer Electrum'
+    # The node's own wallet reads xcoin: URIs; xfer: is read too.
+    URI_SCHEME = 'xcoin'
+    URI_SCHEMES = ('xcoin', 'xfer')
+    MESSAGE_MAGIC = b'X Coin Signed Message:\n'
+    # No signed release feed yet.
+    UPDATE_CHECK = False
+    NET_NAME = "mainnet"
+    TESTNET = False
+    WIF_PREFIX = 204
+    ADDRTYPE_P2PKH = 76     # 'X...'
+    ADDRTYPE_P2SH = 139     # 'x...'
+    ADDRTYPE_P2SH_ALT = 139
+    MATURE = 100
+    GENESIS = "7c790cdb7a233c020cb71346082709a185eb6577643a327349112d425a712beb"
+    DEFAULT_PORTS = {'t': '50001', 's': '50002'}
+    DEFAULT_SERVERS = {}
+    CHECKPOINTS = []
+    DGW_CHECKPOINTS = []
+    DGW_CHECKPOINTS_SPACING = 2016
+    DGW_CHECKPOINTS_START = 0
+
+    X16Rv2ActivationTS = 1569945600
+    KawpowActivationTS = 4102444800  # 2100-01-01: never reached
+    KawpowActivationHeight = 2 ** 31 - 1
+    nDGWActivationBlock = 1
+
+    DEFAULT_MESSAGE_CHANNELS = []
+    SHORT_NAME = 'XFER'
+    LONG_NAME = 'Xfer'
+    BIP44_COIN_TYPE = 3844  # the project's own choice; not registered in SLIP-44
+
+    BURN_ADDRESSES = BurnAddresses(
+        IssueAssetBurnAddress='XissueAssetXXXXXXXXXXXXXXXXXXwTyxt',
+        ReissueAssetBurnAddress='XreissueAssetXXXXXXXXXXXXXXXZNfDqa',
+        IssueSubAssetBurnAddress='XissueSubAssetXXXXXXXXXXXXXXcHkFpF',
+        IssueUniqueAssetBurnAddress='XissueUniqueAssetXXXXXXXXXXXagKZDZ',
+        IssueMsgChannelAssetBurnAddress='XissueMsgChanneLAssetXXXXXXXcZDf2U',
+        IssueQualifierAssetBurnAddress='XissueQuaLifierXXXXXXXXXXXXXXAQP3h',
+        IssueSubQualifierAssetBurnAddress='XissueSubQuaLifierXXXXXXXXXXb8QkLq',
+        IssueRestrictedAssetBurnAddress='XissueRestrictedXXXXXXXXXXXXU7kfQh',
+        AddNullQualifierTagBurnAddress='XnuLLTagBurnXXXXXXXXXXXXXXXXdbJo3F',
+        GlobalBurnAddress='XgLobaLBurnXXXXXXXXXXXXXXXXXZTDEwo'
+    )
+
+
+class XferTestnet(XferMainnet):
+    NET_NAME = "testnet"
+    TESTNET = True
+    WIF_PREFIX = 247
+    ADDRTYPE_P2PKH = 140    # 'y...'
+    ADDRTYPE_P2SH = 200
+    ADDRTYPE_P2SH_ALT = 200
+    GENESIS = "f30becee764cae209a8c7f00e0bd2de34b7ef4645d7b776dbd066c8d0600c002"
+    DEFAULT_PORTS = {'t': '51001', 's': '51002'}
+    X16Rv2ActivationTS = 1567533600
+    SHORT_NAME = 'tXFER'
+    BIP44_COIN_TYPE = 1
+    XPRV_HEADERS = RavencoinTestnet.XPRV_HEADERS
+    XPRV_HEADERS_INV = RavencoinTestnet.XPRV_HEADERS_INV
+    XPUB_HEADERS = RavencoinTestnet.XPUB_HEADERS
+    XPUB_HEADERS_INV = RavencoinTestnet.XPUB_HEADERS_INV
+
+    BURN_ADDRESSES = BurnAddresses(
+        IssueAssetBurnAddress='yissueAssetXXXXXXXXXXXXXXXXXa53BzP',
+        ReissueAssetBurnAddress='yReissueAssetXXXXXXXXXXXXXXXcgSAHx',
+        IssueSubAssetBurnAddress='yissueSubAssetXXXXXXXXXXXXXXXLKrKM',
+        IssueUniqueAssetBurnAddress='yissueUniqueAssetXXXXXXXXXXXXYCYqw',
+        IssueMsgChannelAssetBurnAddress='yissueMsgChanneLAssetXXXXXXXcMfYPL',
+        IssueQualifierAssetBurnAddress='yissueQuaLifierXXXXXXXXXXXXXXszhtz',
+        IssueSubQualifierAssetBurnAddress='yissueSubQuaLifierXXXXXXXXXXaJd6nj',
+        IssueRestrictedAssetBurnAddress='yissueRestrictedXXXXXXXXXXXXWy4AP5',
+        AddNullQualifierTagBurnAddress='yaddTagBurnXXXXXXXXXXXXXXXXXVtnNZw',
+        GlobalBurnAddress='ygLobaLBurnXXXXXXXXXXXXXXXXXcrYmcW'
+    )
+
+
+class XferRegtest(XferTestnet):
+    """Local regression-test chain: loopback servers only."""
+    NET_NAME = "regtest"
+    GENESIS = "1dc800dace1cc1222e03ba3c7852f60d379539074bba923599d0458aeba2b2e4"
+    DEFAULT_PORTS = {'t': '50101', 's': '50102'}
+    X16Rv2ActivationTS = 1569931200
+    SHORT_NAME = 'rXFER'
+
+
 def all_subclasses(cls):
     """Return all (transitive) subclasses of cls."""
     res = set(cls.__subclasses__())
@@ -266,13 +404,45 @@ def all_subclasses(cls):
 NETS_LIST = tuple(all_subclasses(AbstractNet))
 
 # don't import net directly, import the module instead (so that net is singleton)
-net = RavencoinMainnet
+# Xfer Electrum runs on Xfer's nets only; the Ravencoin nets stay defined for
+# the upstream test vectors (set_mainnet/set_testnet), and the app never picks them.
+net = XferMainnet
 
 
 def set_mainnet():
+    '''Ravencoin main net: for the upstream test vectors only.'''
     global net
     net = RavencoinMainnet
 
 def set_testnet():
+    '''Ravencoin test net: for the upstream test vectors only.'''
     global net
     net = RavencoinTestnet
+
+def select_net(*, xfer: bool = True, testnet: bool = False, regtest: bool = False):
+    '''Pick Xfer's net from the --testnet and --regtest options (main net
+    without either). xfer=False is the Ravencoin nets, for tests.'''
+    if xfer:
+        if regtest:
+            set_xfer_regtest()
+        elif testnet:
+            set_xfer_testnet()
+        else:
+            set_xfer_mainnet()
+    elif testnet:
+        set_testnet()
+    else:
+        set_mainnet()
+    return net
+
+def set_xfer_mainnet():
+    global net
+    net = XferMainnet
+
+def set_xfer_testnet():
+    global net
+    net = XferTestnet
+
+def set_xfer_regtest():
+    global net
+    net = XferRegtest

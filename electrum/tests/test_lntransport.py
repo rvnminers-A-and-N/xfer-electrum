@@ -10,6 +10,9 @@ from . import ElectrumTestCase
 from .test_bitcoin import needs_test_with_all_chacha20_implementations
 
 
+LOOP_TIMEOUT = 60  # seconds; the loop takes well under one
+
+
 class TestLNTransport(ElectrumTestCase):
 
     @needs_test_with_all_chacha20_implementations
@@ -76,6 +79,9 @@ class TestLNTransport(ElectrumTestCase):
                 await group.spawn(read_messages(t, messages_sent_by_client))
                 await group.spawn(write_messages(t, messages_sent_by_server))
             responder_shaked.set()
+            # Close our side: since Python 3.12 server.wait_closed() waits for every
+            # connection, and an open one made this test hang for ever.
+            t.close()
         async def connect(port: int):
             peer_addr = LNPeerAddr('127.0.0.1', port, responder_key.get_public_key_bytes())
             t = LNTransport(initiator_key.get_secret_bytes(), peer_addr, proxy=None)
@@ -84,6 +90,7 @@ class TestLNTransport(ElectrumTestCase):
                 await group.spawn(read_messages(t, messages_sent_by_server))
                 await group.spawn(write_messages(t, messages_sent_by_client))
             server_shaked.set()
+            t.close()
 
         async def f():
             server = await asyncio.start_server(cb, '127.0.0.1', port=None)
@@ -97,4 +104,5 @@ class TestLNTransport(ElectrumTestCase):
                 server.close()
                 await server.wait_closed()
 
-        await f()
+        # A bound, so a regression fails the test instead of hanging the suite.
+        await asyncio.wait_for(f(), timeout=LOOP_TIMEOUT)

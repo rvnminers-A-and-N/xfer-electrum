@@ -19,7 +19,7 @@ from .asset import generate_transfer_script_from_base
 from .bitcoin import COIN, TOTAL_COIN_SUPPLY_LIMIT_IN_BTC, opcodes, construct_script
 from .lnaddr import lndecode, LnDecodeException, LnInvoiceException
 from .lnutil import IncompatibleOrInsaneFeatures
-from .bip21 import parse_bip21_URI, InvalidBitcoinURI, LIGHTNING_URI_SCHEME, BITCOIN_BIP21_URI_SCHEME
+from .bip21 import parse_bip21_URI, InvalidBitcoinURI, LIGHTNING_URI_SCHEME, BITCOIN_BIP21_URI_SCHEME, starts_with_uri_scheme
 from . import paymentrequest
 
 if TYPE_CHECKING:
@@ -41,7 +41,7 @@ def maybe_extract_lightning_payment_identifier(data: str) -> Optional[str]:
 def is_uri(data: str) -> bool:
     data = data.lower()
     if (data.startswith(LIGHTNING_URI_SCHEME + ":") or
-            data.startswith(BITCOIN_BIP21_URI_SCHEME + ':')):
+            starts_with_uri_scheme(data)):
         return True
     return False
 
@@ -239,7 +239,7 @@ class PaymentIdentifier(Logger):
                     self.logger.debug(f'Exception cause {e.args!r}')
                     return
                 self.set_state(PaymentIdentifierState.AVAILABLE)
-        elif text.lower().startswith(BITCOIN_BIP21_URI_SCHEME + ':'):
+        elif starts_with_uri_scheme(text):
             try:
                 out = parse_bip21_URI(text)
             except InvalidBitcoinURI as e:

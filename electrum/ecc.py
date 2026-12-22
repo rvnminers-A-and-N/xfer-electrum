@@ -380,10 +380,11 @@ CURVE_ORDER = 0xFFFFFFFF_FFFFFFFF_FFFFFFFF_FFFFFFFE_BAAEDCE6_AF48A03B_BFD25E8C_D
 POINT_AT_INFINITY = ECPubkey(None)
 
 
-def msg_magic(message: bytes) -> bytes:
+def msg_magic(message: bytes, *, net=None) -> bytes:
     from .bitcoin import var_int
+    magic = (net or constants.net).MESSAGE_MAGIC
     length = bfh(var_int(len(message)))
-    return b"\x16Raven Signed Message:\n" + length + message
+    return bytes([len(magic)]) + magic + length + message
 
 
 def verify_signature(pubkey: bytes, sig: bytes, h: bytes) -> bool:
@@ -394,7 +395,7 @@ def verify_message_with_address(address: str, sig65: bytes, message: bytes, *, n
     from .bitcoin import pubkey_to_address
     assert_bytes(sig65, message)
     if net is None: net = constants.net
-    h = sha256d(msg_magic(message))
+    h = sha256d(msg_magic(message, net=net))
     try:
         public_key, compressed, txin_type_guess = ECPubkey.from_signature65(sig65, h)
     except Exception as e:

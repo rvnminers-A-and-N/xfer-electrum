@@ -2344,6 +2344,8 @@ class Abstract_Wallet(ABC, Logger, EventListener):
                 inputs=old_inputs,
                 outputs=fixed_outputs,
                 change_addrs=change_addrs,
+                # Only coin transactions come here (bump_fee takes asset transactions another way).
+                restricted_change_address={},
                 fee_estimator_vb=fee_estimator,
                 dust_threshold=self.dust_threshold())
         except NotEnoughFunds as e:
@@ -3488,7 +3490,8 @@ class Imported_Wallet(Simple_Wallet):
                 except NotImplementedError:
                     pass
                 else:
-                    if self.db.has_imported_address(addr2):
+                    # None for the segwit script types: this chain has no segwit addresses
+                    if addr2 is not None and self.db.has_imported_address(addr2):
                         break
             else:
                 self.keystore.delete_imported_key(pubkey)
@@ -3829,6 +3832,8 @@ class Simple_Deterministic_Wallet(Simple_Wallet, Deterministic_Wallet):
             xtype = bip32.xpub_type(self.keystore.xpub)
         except Exception:
             xtype = 'standard'
+        if xtype in keystore.SEGWIT_XTYPES:
+            raise WalletFileException(keystore.no_segwit_message('wallet'))
         self.txin_type = 'p2pkh' if xtype == 'standard' else xtype
 
     def get_master_public_key(self):
@@ -3884,6 +3889,8 @@ class Multisig_Wallet(Deterministic_Wallet):
             self.keystores[name] = load_keystore(self.db, name)
         self.keystore = self.keystores['x1/']
         xtype = bip32.xpub_type(self.keystore.xpub)
+        if xtype in keystore.SEGWIT_XTYPES:
+            raise WalletFileException(keystore.no_segwit_message('wallet'))
         self.txin_type = 'p2sh' if xtype == 'standard' else xtype
 
     def save_keystore(self):

@@ -226,6 +226,12 @@ class WalletDB(JsonDB):
     @locked
     def get_seed_version(self):
         seed_version = self.get('seed_version')
+        if seed_version is None:
+            # a file without a version (e.g. a bare JSON dict) is older than any versioned one:
+            # it requires an upgrade, as upstream's OLD/NEW_SEED_VERSION fallback made it
+            seed_version = 0
+        if not isinstance(seed_version, int):
+            raise WalletFileException(f'Unexpected storage version: {seed_version!r}')
         if seed_version > FINAL_SEED_VERSION:
             raise WalletFileException('This version of Electrum is too old to open this wallet.\n'
                                       '(highest supported storage version: {}, version of this file: {})'

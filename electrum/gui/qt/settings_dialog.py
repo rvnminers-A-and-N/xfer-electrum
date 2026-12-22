@@ -33,7 +33,7 @@ from PyQt5.QtWidgets import (QComboBox,  QTabWidget, QDialog,
                              QPushButton, QWidget, QHBoxLayout, QTextEdit)
 
 from electrum.i18n import _, languages
-from electrum import util, coinchooser, paymentrequest
+from electrum import util, coinchooser, paymentrequest, constants
 from electrum.util import base_units_list, event_listener
 from electrum.ipfs_db import IPFSDB, human_readable_size
 
@@ -480,7 +480,8 @@ class SettingsDialog(QDialog, QtEventListener):
         fiat_widgets.append((QLabel(_('Source')), ex_combo))
         fiat_widgets.append((self.history_rates_cb, None))
         misc_widgets = []
-        misc_widgets.append((updatecheck_cb, None))
+        if constants.net.UPDATE_CHECK:
+            misc_widgets.append((updatecheck_cb, None))
         misc_widgets.append((filelogging_cb, None))
         #misc_widgets.append((alias_label, self.alias_e))
         misc_widgets.append((qr_label, qr_combo))
@@ -498,7 +499,8 @@ class SettingsDialog(QDialog, QtEventListener):
         tabs_info = [
             (gui_widgets, _('Appearance')),
             (units_widgets, _('Units')),
-            (fiat_widgets, _('Fiat')),
+            # No rate source quotes this chain's coin (FxThread.is_enabled).
+            *([(fiat_widgets, _('Fiat'))] if constants.net.COIN == constants.RavencoinMainnet.COIN else []),
             #(lightning_widgets, _('Lightning')),
             (misc_widgets, _('Misc')),
             (asset_widgets, _('Asset')),
