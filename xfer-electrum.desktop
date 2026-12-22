@@ -1,21 +1,21 @@
-# If you want Electrum to appear in a Linux app launcher ("start menu"), install this by doing:
-# sudo desktop-file-install electrum-ravencoin.desktop
+# If you want Xfer Electrum to appear in a Linux app launcher ("start menu"), install this by doing:
+# sudo desktop-file-install xfer-electrum.desktop
 # Note: This assumes $HOME/.local/bin is in your $PATH
 
 [Desktop Entry]
-Comment=Lightweight Ravencoin Client
+Comment=Lightweight Xfer (X Coin) Client
 Exec=electrum_ravencoin %u
-GenericName[en_US]=Ravencoin Wallet
-GenericName=Ravencoin Wallet
+GenericName[en_US]=Xfer Wallet
+GenericName=Xfer Wallet
 Icon=electrum
-Name[en_US]=Electrum Ravencoin Wallet
-Name=Electrum Ravencoin Wallet
+Name[en_US]=Xfer Electrum Wallet
+Name=Xfer Electrum Wallet
 Categories=Finance;Network;
 StartupNotify=true
 StartupWMClass=electrum_ravencoin
 Terminal=false
 Type=Application
-MimeType=x-scheme-handler/raven
+MimeType=x-scheme-handler/xcoin;x-scheme-handler/xfer;
 Actions=Testnet;
 
 [Desktop Action Testnet]
