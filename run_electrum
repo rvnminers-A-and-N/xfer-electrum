@@ -380,8 +380,9 @@ def main():
                 _logger.info(f"get_default_language: failed. got exc={e!r}")
         set_language(lang)
 
-    if config.get('testnet'):
-        constants.set_testnet()
+    if config.get('xfer') or config.get('testnet'):
+        constants.select_net(xfer=bool(config.get('xfer')), testnet=bool(config.get('testnet')),
+                             regtest=bool(config.get('regtest')))
     #elif config.get('regtest'):
     #    constants.set_regtest()
     #elif config.get('simnet'):

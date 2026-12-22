@@ -372,7 +372,7 @@ class Blockchain(Logger):
             raise InvalidHeader("hash mismatches with expected: {} vs {}".format(expected_header_hash, _hash))
         if prev_hash != header.get('prev_block_hash'):
             raise InvalidHeader("prev hash mismatch: %s vs %s" % (prev_hash, header.get('prev_block_hash')))
-        if constants.net.TESTNET:
+        if constants.net.TESTNET or not constants.net.POW_CHECKED:
             return
         bits = cls.target_to_bits(target)
         if bits != header.get('bits'):
@@ -406,7 +406,7 @@ class Blockchain(Logger):
             # Don't bother with the target of headers in the middle of
             # DGW checkpoints
             target = 0
-            if constants.net.DGW_CHECKPOINTS_START <= s <= constants.net.max_checkpoint():
+            if constants.net.in_dgw_checkpoint_region(s):
                 if self.is_dgw_height_checkpoint(s) is not None:
                     target = self.get_target(s, headers)
                 else:
@@ -420,7 +420,7 @@ class Blockchain(Logger):
             s += 1
 
         # DGW must be received in correct chunk sizes to be valid with our checkpoints
-        if constants.net.DGW_CHECKPOINTS_START <= start_height <= constants.net.max_checkpoint():
+        if constants.net.in_dgw_checkpoint_region(start_height):
             assert start_height % constants.net.DGW_CHECKPOINTS_SPACING == 0, 'dgw chunk not from start'
             assert s - start_height == constants.net.DGW_CHECKPOINTS_SPACING, 'dgw chunk not correct size'
 
@@ -659,7 +659,7 @@ class Blockchain(Logger):
     def get_target(self, height: int, chain=None) -> int:         
         dgw_height_checkpoint = self.is_dgw_height_checkpoint(height)
 
-        if constants.net.TESTNET:
+        if constants.net.TESTNET or not constants.net.POW_CHECKED:
             return 0
         # Before we switched to Dark Wave Gravity Difficulty,
         # We used bitcoin's method of calculating difficulty.
@@ -799,9 +799,11 @@ class Blockchain(Logger):
     def get_chainwork(self, height=None) -> int:
         if height is None:
             height = max(0, self.height())
-        if constants.net.TESTNET:
+        if constants.net.TESTNET or not constants.net.POW_CHECKED:
             # On testnet/regtest, difficulty works somewhat different.
             # It's out of scope to properly implement that.
+            # A chain with no proof of work (Xfer) counts every block as
+            # one unit of work, as its node does.
             return height
         
         last_retarget = height // 2016 * 2016 - 1

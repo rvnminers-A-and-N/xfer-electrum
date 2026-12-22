@@ -1027,6 +1027,8 @@ _block_explorer_default_api_loc = {"tx": "tx/", "addr": "address/"}
 def block_explorer_info():
     from . import constants
 
+    if constants.net.COIN != 'ravencoin':
+        return {}  # the hardcoded explorers are Ravencoin's
     if constants.net.NET_NAME == "testnet":
         return testnet_block_explorers
     # elif constants.net.NET_NAME == "signet":
