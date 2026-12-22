@@ -42,8 +42,11 @@ def read_json(filename, default):
     return r
 
 
-GIT_REPO_URL = "https://github.com/Electrum-RVN-SIG/electrum-ravencoin"
-GIT_REPO_ISSUES_URL = "https://github.com/Electrum-RVN-SIG/electrum-ravencoin/issues"
+# Xfer Electrum is built on Electrum Ravencoin (Electrum-RVN-SIG, kralverde),
+# itself built on Electrum (the Electrum developers).
+GIT_REPO_URL = "https://github.com/rvnminers-A-and-N/xfer-electrum"
+GIT_REPO_ISSUES_URL = "https://github.com/rvnminers-A-and-N/xfer-electrum/issues"
+UPSTREAM_GIT_REPO_URL = "https://github.com/Electrum-RVN-SIG/electrum-ravencoin"
 BIP39_WALLET_FORMATS = read_json('bip39_wallet_formats.json', [])
 
 
@@ -102,6 +105,17 @@ class AbstractNet:
     # name (Xfer: roots come only from the protocol; restricted assets and
     # qualifiers are switched off).
     ISSUE_REFUSED = frozenset()
+    # Restricted assets, qualifiers, tags and freezes exist on the chain.
+    RESTRICTED_ASSETS = True
+    # The name the wallet shows for itself.
+    APP_NAME = 'Electrum Ravencoin'
+    # The payment URI scheme the wallet writes; it reads all of URI_SCHEMES.
+    URI_SCHEME = 'raven'
+    URI_SCHEMES = ('raven',)
+    # The prefix of a signed message, as the node's signmessage hashes it.
+    MESSAGE_MAGIC = b'Raven Signed Message:\n'
+    # Whether the wallet asks a release feed for newer versions.
+    UPDATE_CHECK = True
 
     @classmethod
     def max_legacy_checkpoint(cls) -> int:
@@ -293,6 +307,14 @@ class XferMainnet(RavencoinMainnet):
     BURN_UNIT = 'XFER'
     POW_CHECKED = False
     ISSUE_REFUSED = frozenset({'ROOT', 'QUALIFIER', 'SUB_QUALIFIER', 'RESTRICTED'})
+    RESTRICTED_ASSETS = False
+    APP_NAME = 'Xfer Electrum'
+    # The node's own wallet reads xcoin: URIs; xfer: is read too.
+    URI_SCHEME = 'xcoin'
+    URI_SCHEMES = ('xcoin', 'xfer')
+    MESSAGE_MAGIC = b'X Coin Signed Message:\n'
+    # No signed release feed yet.
+    UPDATE_CHECK = False
     NET_NAME = "mainnet"
     TESTNET = False
     WIF_PREFIX = 204
@@ -382,20 +404,24 @@ def all_subclasses(cls):
 NETS_LIST = tuple(all_subclasses(AbstractNet))
 
 # don't import net directly, import the module instead (so that net is singleton)
-net = RavencoinMainnet
+# Xfer Electrum runs on Xfer's nets only; the Ravencoin nets stay defined for
+# the upstream test vectors (set_mainnet/set_testnet), and the app never picks them.
+net = XferMainnet
 
 
 def set_mainnet():
+    '''Ravencoin main net: for the upstream test vectors only.'''
     global net
     net = RavencoinMainnet
 
 def set_testnet():
+    '''Ravencoin test net: for the upstream test vectors only.'''
     global net
     net = RavencoinTestnet
 
-def select_net(*, xfer: bool = False, testnet: bool = False, regtest: bool = False):
-    '''Pick the net from the --xfer, --testnet and --regtest options.
-    Regtest is offered for Xfer alone.'''
+def select_net(*, xfer: bool = True, testnet: bool = False, regtest: bool = False):
+    '''Pick Xfer's net from the --testnet and --regtest options (main net
+    without either). xfer=False is the Ravencoin nets, for tests.'''
     if xfer:
         if regtest:
             set_xfer_regtest()

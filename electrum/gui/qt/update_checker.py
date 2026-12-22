@@ -20,16 +20,16 @@ from electrum._vendor.distutils.version import StrictVersion
 
 
 class UpdateCheck(QDialog, Logger):
-    url = "https://raw.githubusercontent.com/Electrum-RVN-SIG/electrum-ravencoin/master/check-version.json"
-    download_url = "https://github.com/Electrum-RVN-SIG/electrum-ravencoin/releases"
+    # Xfer Electrum has no signed release feed yet (constants.net.UPDATE_CHECK is
+    # False, so nothing asks it); the URLs are the project's releases.
+    url = constants.GIT_REPO_URL.replace("https://github.com/", "https://raw.githubusercontent.com/") + "/master/check-version.json"
+    download_url = constants.GIT_REPO_URL + "/releases"
 
-    VERSION_ANNOUNCEMENT_SIGNING_KEYS = (
-        "RPuQNvDVBC5Q4fXKyfYLjrunbyqiEYckP5",  # kralverde since ravencoin fork
-    )
+    VERSION_ANNOUNCEMENT_SIGNING_KEYS = ()
 
     def __init__(self, *, latest_version=None):
         QDialog.__init__(self)
-        self.setWindowTitle('Electrum - ' + _('Update Check'))
+        self.setWindowTitle(constants.net.APP_NAME + ' - ' + _('Update Check'))
         self.content = QVBoxLayout()
         self.content.setContentsMargins(*[10]*4)
 
