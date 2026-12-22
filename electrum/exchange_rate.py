@@ -346,7 +346,9 @@ class FxThread(ThreadJob, EventListener, NetworkRetryManager[str]):
                 await self.exchange.update_safe(self.ccy)
 
     def is_enabled(self) -> bool:
-        return self.config.FX_USE_EXCHANGE_RATE
+        from . import constants
+        # The rate sources quote Ravencoin; no other chain's coin is priced.
+        return self.config.FX_USE_EXCHANGE_RATE and constants.net.COIN == 'ravencoin'
 
     def set_enabled(self, b: bool) -> None:
         self.config.FX_USE_EXCHANGE_RATE = b

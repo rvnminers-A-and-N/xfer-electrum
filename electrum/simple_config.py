@@ -222,7 +222,17 @@ class SimpleConfig(Logger):
             path = self.user_dir()
 
         make_dir(path, allow_symlink=False)
-        if self.get('testnet'):
+        if self.get('xfer'):
+            # Xfer wallets and headers never share a directory with Ravencoin's.
+            path = os.path.join(path, 'xfer')
+            make_dir(path, allow_symlink=False)
+            if self.get('regtest'):
+                path = os.path.join(path, 'regtest')
+                make_dir(path, allow_symlink=False)
+            elif self.get('testnet'):
+                path = os.path.join(path, 'testnet')
+                make_dir(path, allow_symlink=False)
+        elif self.get('testnet'):
             path = os.path.join(path, 'testnet')
             make_dir(path, allow_symlink=False)
         #elif self.get('regtest'):
