@@ -32,6 +32,7 @@ from PyQt5.QtCore import Qt, QItemSelectionModel
 from PyQt5.QtWidgets import QVBoxLayout, QLabel, QTabWidget, QWidget, QAbstractItemView
 
 from electrum.bitcoin import b58_address_to_hash160, is_b58_address
+from electrum import constants
 from electrum.i18n import _
 from electrum.util import profiler
 
@@ -186,7 +187,7 @@ class AddressDialog(WindowModalDialog):
             x, h160 = b58_address_to_hash160(self.address)
             h160_h = h160.hex()
 
-            if self.wallet.adb.get_tags_for_h160(h160_h):
+            if constants.net.RESTRICTED_ASSETS and self.wallet.adb.get_tags_for_h160(h160_h):
                 tabs = QTabWidget()
 
                 vbox_history = QVBoxLayout()
