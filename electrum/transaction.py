@@ -56,6 +56,10 @@ from .bitcoin import DummyAddress
 from .descriptor import Descriptor, MissingSolutionPiece, create_dummy_descriptor_from_address
 from .json_db import stored_in
 
+
+# An Xfer X account claim (XID1) spends a dummy outpoint with this index.
+XID_DUMMY_INDEX = 0x58494431
+
 if TYPE_CHECKING:
     from .wallet import Abstract_Wallet
     from .network import Network
@@ -291,6 +295,14 @@ class TxOutpoint(NamedTuple):
     def is_coinbase(self) -> bool:
         return self.txid == bytes(32)
 
+    def is_identity_claim(self) -> bool:
+        """Whether this is the dummy outpoint of an Xfer X account claim
+        (XID1): index 'XID1', a hash bound to the handle. It names no coin:
+        no transaction has that many outputs, and the node never keeps it as
+        one. Two claims of one handle share it, so they conflict like a
+        double spend."""
+        return self.out_idx == XID_DUMMY_INDEX and self.txid != bytes(32)
+
     def short_name(self):
         return f"{self.txid.hex()[0:10]}:{self.out_idx}"
 
@@ -367,6 +379,11 @@ class TxInput:
         """Whether this is the input of a coinbase tx."""
         return self.prevout.is_coinbase()
 
+    def spends_no_coin(self) -> bool:
+        """Whether this input spends no coin: a coinbase input, or the
+        dummy input of an Xfer X account claim (worth nothing)."""
+        return self.is_coinbase_input() or self.prevout.is_identity_claim()
+
     def is_coinbase_output(self) -> bool:
         """Whether the coin being spent is an output of a coinbase tx.
         This matters for coin maturity (and pretty much only for that!).
@@ -374,6 +391,8 @@ class TxInput:
         return self._is_coinbase_output
 
     def value_sats(self, *, asset_aware=False) -> Optional[int]:
+        if self.prevout.is_identity_claim():
+            return 0
         if asset_aware:
             if self.__asset_value_sats is _NEEDS_RECALC:
                 from .asset import get_asset_info_from_script
@@ -393,6 +412,8 @@ class TxInput:
 
     @property
     def asset(self) -> Optional[str]:
+        if self.prevout.is_identity_claim():
+            return None
         if self.__asset is _NEEDS_RECALC:
             from .asset import get_asset_info_from_script
             asset_data = get_asset_info_from_script(self.scriptpubkey)
@@ -471,6 +492,9 @@ class TxInput:
         if self.utxo is None:
             if self.prevout.txid == b'\0' * 32:
                 return False
+            if self.prevout.is_identity_claim():
+                # Nothing to fetch: the claim's dummy input spends no coin.
+                return True
             self.utxo = await fetch_from_network(txid=self.prevout.txid.hex())
         return self.utxo is not None
 

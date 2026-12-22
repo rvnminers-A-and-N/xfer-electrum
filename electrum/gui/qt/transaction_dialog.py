@@ -423,6 +423,8 @@ class TxInOutWidget(QWidget):
         menu.addSeparator()
         if txin.is_coinbase_input():
             menu.addAction(_("Coinbase Input")).setDisabled(True)
+        elif txin.prevout.is_identity_claim():
+            menu.addAction(_("X account claim (spends no coin)")).setDisabled(True)
         else:
             show_list += [(_("Show Prev Tx"), lambda: self._open_internal_link(txin.prevout.txid.hex()))]
             copy_list += [(_("Copy") + " " + _("Outpoint"), lambda: self.main_window.do_copy(txin.prevout.to_str()))]
