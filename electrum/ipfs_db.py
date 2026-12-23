@@ -130,6 +130,10 @@ class IPFSDB(JsonDB, EventListener):
         cls(path, raw_path).logger.info("loaded IPFS database")
 
     @classmethod
+    def is_initialized(cls) -> bool:
+        return getattr(cls, '_instance', None) is not None
+
+    @classmethod
     def get_instance(cls) -> "IPFSDB":
         assert cls._instance
         return cls._instance
