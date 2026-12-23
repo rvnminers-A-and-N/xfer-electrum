@@ -4,7 +4,7 @@
 
 [Desktop Entry]
 Comment=Lightweight Xfer (X Coin) Client
-Exec=electrum_ravencoin %u
+Exec=xfer-electrum %u
 GenericName[en_US]=Xfer Wallet
 GenericName=Xfer Wallet
 Icon=electrum
@@ -12,12 +12,12 @@ Name[en_US]=Xfer Electrum Wallet
 Name=Xfer Electrum Wallet
 Categories=Finance;Network;
 StartupNotify=true
-StartupWMClass=electrum_ravencoin
+StartupWMClass=xfer-electrum
 Terminal=false
 Type=Application
 MimeType=x-scheme-handler/xcoin;x-scheme-handler/xfer;
 Actions=Testnet;
 
 [Desktop Action Testnet]
-Exec=electrum_ravencoin --testnet %u
+Exec=xfer-electrum --testnet %u
 Name=Testnet mode
