@@ -119,10 +119,13 @@ class IPFSDBReadWriteError(Exception):
 
 
 class IPFSDB(JsonDB, EventListener):
+    # One database per process. The check used to look for "instance" (no underscore), which never exists, so every
+    # IPFSDB(...) built a new object and ran __init__ twice (once here, once by Python).
+    _instance: Optional['IPFSDB'] = None
+
     def __new__(cls, *args, **kwargs):
-        if not hasattr(cls, "instance"):
+        if cls._instance is None:
             cls._instance = super().__new__(cls)
-            cls._instance.__init__(*args, **kwargs)
         return cls._instance
 
     @classmethod
@@ -131,14 +134,36 @@ class IPFSDB(JsonDB, EventListener):
 
     @classmethod
     def is_initialized(cls) -> bool:
-        return getattr(cls, '_instance', None) is not None
+        """Only the Qt GUI opens the database; a daemon or the command line runs without one."""
+        return cls._instance is not None and getattr(cls._instance, '_initialized', False)
 
     @classmethod
     def get_instance(cls) -> "IPFSDB":
-        assert cls._instance
+        if not cls.is_initialized():
+            raise RuntimeError('the IPFS database is not open (only the GUI opens it)')
         return cls._instance
 
+    @classmethod
+    def get_instance_or_none(cls) -> Optional["IPFSDB"]:
+        return cls._instance if cls.is_initialized() else None
+
+    @classmethod
+    def _close_for_tests(cls) -> None:
+        if cls._instance is not None and getattr(cls._instance, '_initialized', False):
+            cls._instance.unregister_callbacks()
+        cls._instance = None
+
     def __init__(self, path: str, raw_path: str):
+        if getattr(self, '_initialized', False):
+            return  # the singleton is already open: a second IPFSDB(...) must not wipe its data
+        try:
+            self._open(path, raw_path)
+        except BaseException:
+            type(self)._instance = None  # a failed open leaves no half-built database behind
+            raise
+        self._initialized = True
+
+    def _open(self, path: str, raw_path: str):
         JsonDB.__init__(self, {})
         self.path = standardize_path(path)
         self._file_exists = bool(self.path and os.path.exists(self.path))

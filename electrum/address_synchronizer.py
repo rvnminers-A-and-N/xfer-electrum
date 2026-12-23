@@ -162,9 +162,12 @@ class AddressSynchronizer(Logger, EventListener):
             self.synchronizer.add_broadcast(asset)
 
     def remove_broadcast_to_watch(self, asset):
+        # the IPFS database is open only under the GUI; a daemon or the command line has no cache to update
+        ipfs_db = IPFSDB.get_instance_or_none()
         with self.lock:
             for associated_data, _, _, tx_hash, _ in [x for x in self.get_broadcasts(asset)]:
-                IPFSDB.get_instance().dissociate_asset_with_ipfs(associated_data, asset)
+                if ipfs_db is not None:
+                    ipfs_db.dissociate_asset_with_ipfs(associated_data, asset)
                 self.db.remove_verified_broadcast(asset, tx_hash)
             self.db.remove_broadcast_to_watch(asset)
 
