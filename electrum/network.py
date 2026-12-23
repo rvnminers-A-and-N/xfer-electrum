@@ -962,6 +962,19 @@ class Network(Logger, NetworkRetryManager[ServerAddr]):
         server_msg = str(server_msg)
         server_msg = server_msg.replace("\n", r"\n")
 
+        # X Coin's asset rules, checked first: these reasons contain words ("script", "asset") the generic lists match
+        asset_error_messages = {
+            # X Coin 1.0.35 keeps asset outputs on pay-to-public-key-hash scripts only
+            r"bad-txns-op-rvn-asset-not-in-right-script-location":
+                ("bad-txns-op-rvn-asset-not-in-right-script-location\n" +
+                 _("X Coin does not accept assets sent to this kind of address yet. Assets can only go to "
+                   "ordinary single-key addresses, not to script or multisig (pay-to-script-hash) addresses. "
+                   "Send the asset to an ordinary address instead.")),
+        }
+        for substring in asset_error_messages:
+            if substring in server_msg:
+                return asset_error_messages[substring]
+
         # https://github.com/bitcoin/bitcoin/blob/5bb64acd9d3ced6e6f95df282a1a0f8b98522cb0/src/script/script_error.cpp
         script_error_messages = {
             r"Script evaluated without error but finished with a false/empty top stack element",
