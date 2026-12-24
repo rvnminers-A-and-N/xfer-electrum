@@ -37,6 +37,8 @@ from decimal import Decimal
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 sys.path.insert(0, ROOT)
+sys.path.append(os.path.join(ROOT, 'contrib'))
+from regtest_e2e_sync import WalletSync  # noqa: E402  (waits for the node's view, not only the height)
 XCOIND = os.environ.get('XCOIND') or sys.exit('set XCOIND to an xcoind binary')
 EXDIR = os.environ.get('ELECTRUMX') or sys.exit('set ELECTRUMX to an xfer-electrumx checkout')
 RP, EP = int(os.environ.get('RPC_PORT', 28982)), int(os.environ.get('EX_PORT', 50981))
@@ -143,8 +145,7 @@ try:
     w = d.get_wallet(wpath)
     check(w.get_addresses() == [A1], f'imported the node address {A1}')
 
-    def synced():
-        return d.network.is_connected() and d.network.get_local_height() == rpc('getblockcount') and w.is_up_to_date()
+    synced = WalletSync(rpc, wait, w, d.network).caught_up
 
     def balances():
         # asset name (None for XFER) -> (confirmed, unconfirmed, unmatured)
