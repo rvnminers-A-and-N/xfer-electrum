@@ -49,7 +49,7 @@ class TestNetwork(ElectrumTestCase):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
-        constants.set_regtest()
+        constants.set_xfer_regtest()
 
     @classmethod
     def tearDownClass(cls):
@@ -128,5 +128,5 @@ class TestNetwork(ElectrumTestCase):
 
 
 if __name__=="__main__":
-    constants.set_regtest()
+    constants.set_xfer_regtest()
     unittest.main()
