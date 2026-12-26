@@ -10,33 +10,39 @@ from electrum.util import bfh, make_dir
 from . import ElectrumTestCase
 
 
+def xfer_regtest_headers():
+    """Parse the raw headers under the current net (call with the X Coin regtest net set)."""
+    return {k: deserialize_header(bfh(raw), height) for k, (raw, height) in TestBlockchain.RAW_HEADERS.items()}
+
+
 class TestBlockchain(ElectrumTestCase):
 
-    HEADERS = {
-        'A': deserialize_header(bfh("0100000000000000000000000000000000000000000000000000000000000000000000003ba3edfd7a7b12b27ac72c3e67768f617fc81bc3888a51323a9fb8aa4b1e5e4adae5494dffff7f2002000000"), 0),
-        'B': deserialize_header(bfh("0000002006226e46111a0b59caaf126043eb5bbf28c34f3a5e332a1fc7b2b73cf188910f186c8dfd970a4545f79916bc1d75c9d00432f57c89209bf3bb115b7612848f509c25f45bffff7f2000000000"), 1),
-        'C': deserialize_header(bfh("00000020686bdfc6a3db73d5d93e8c9663a720a26ecb1ef20eb05af11b36cdbc57c19f7ebf2cbf153013a1c54abaf70e95198fcef2f3059cc6b4d0f7e876808e7d24d11cc825f45bffff7f2000000000"), 2),
-        'D': deserialize_header(bfh("00000020122baa14f3ef54985ae546d1611559e3f487bd2a0f46e8dbb52fbacc9e237972e71019d7feecd9b8596eca9a67032c5f4641b23b5d731dc393e37de7f9c2f299e725f45bffff7f2000000000"), 3),
-        'E': deserialize_header(bfh("00000020f8016f7ef3a17d557afe05d4ea7ab6bde1b2247b7643896c1b63d43a1598b747a3586da94c71753f27c075f57f44faf913c31177a0957bbda42e7699e3a2141aed25f45bffff7f2001000000"), 4),
-        'F': deserialize_header(bfh("000000201d589c6643c1d121d73b0573e5ee58ab575b8fdf16d507e7e915c5fbfbbfd05e7aee1d692d1615c3bdf52c291032144ce9e3b258a473c17c745047f3431ff8e2ee25f45bffff7f2000000000"), 5),
-        'O': deserialize_header(bfh("00000020b833ed46eea01d4c980f59feee44a66aa1162748b6801029565d1466790c405c3a141ce635cbb1cd2b3a4fcdd0a3380517845ba41736c82a79cab535d31128066526f45bffff7f2001000000"), 6),
-        'P': deserialize_header(bfh("00000020abe8e119d1877c9dc0dc502d1a253fb9a67967c57732d2f71ee0280e8381ff0a9690c2fe7c1a4450c74dc908fe94dd96c3b0637d51475e9e06a78e944a0c7fe28126f45bffff7f2000000000"), 7),
-        'Q': deserialize_header(bfh("000000202ce41d94eb70e1518bc1f72523f84a903f9705d967481e324876e1f8cf4d3452148be228a4c3f2061bafe7efdfc4a8d5a94759464b9b5c619994d45dfcaf49e1a126f45bffff7f2000000000"), 8),
-        'R': deserialize_header(bfh("00000020552755b6c59f3d51e361d16281842a4e166007799665b5daed86a063dd89857415681cb2d00ff889193f6a68a93f5096aeb2d84ca0af6185a462555822552221a626f45bffff7f2000000000"), 9),
-        'S': deserialize_header(bfh("00000020a13a491cbefc93cd1bb1938f19957e22a134faf14c7dee951c45533e2c750f239dc087fc977b06c24a69c682d1afd1020e6dc1f087571ccec66310a786e1548fab26f45bffff7f2000000000"), 10),
-        'T': deserialize_header(bfh("00000020dbf3a9b55dfefbaf8b6e43a89cf833fa2e208bbc0c1c5d76c0d71b9e4a65337803b243756c25053253aeda309604363460a3911015929e68705bd89dff6fe064b026f45bffff7f2002000000"), 11),
-        'U': deserialize_header(bfh("000000203d0932b3b0c78eccb39a595a28ae4a7c966388648d7783fd1305ec8d40d4fe5fd67cb902a7d807cee7676cb543feec3e053aa824d5dfb528d5b94f9760313d9db726f45bffff7f2001000000"), 12),
-        'G': deserialize_header(bfh("00000020b833ed46eea01d4c980f59feee44a66aa1162748b6801029565d1466790c405c3a141ce635cbb1cd2b3a4fcdd0a3380517845ba41736c82a79cab535d31128066928f45bffff7f2001000000"), 6),
-        'H': deserialize_header(bfh("00000020e19e687f6e7f83ca394c114144dbbbc4f3f9c9450f66331a125413702a2e1a719690c2fe7c1a4450c74dc908fe94dd96c3b0637d51475e9e06a78e944a0c7fe26a28f45bffff7f2002000000"), 7),
-        'I': deserialize_header(bfh("0000002009dcb3b158293c89d7cf7ceeb513add122ebc3880a850f47afbb2747f5e48c54148be228a4c3f2061bafe7efdfc4a8d5a94759464b9b5c619994d45dfcaf49e16a28f45bffff7f2000000000"), 8),
-        'J': deserialize_header(bfh("000000206a65f3bdd3374a5a6c4538008ba0b0a560b8566291f9ef4280ab877627a1742815681cb2d00ff889193f6a68a93f5096aeb2d84ca0af6185a462555822552221c928f45bffff7f2000000000"), 9),
-        'K': deserialize_header(bfh("00000020bb3b421653548991998f96f8ba486b652fdb07ca16e9cee30ece033547cd1a6e9dc087fc977b06c24a69c682d1afd1020e6dc1f087571ccec66310a786e1548fca28f45bffff7f2000000000"), 10),
-        'L': deserialize_header(bfh("00000020c391d74d37c24a130f4bf4737932bdf9e206dd4fad22860ec5408978eb55d46303b243756c25053253aeda309604363460a3911015929e68705bd89dff6fe064ca28f45bffff7f2000000000"), 11),
-        'M': deserialize_header(bfh("000000206a65f3bdd3374a5a6c4538008ba0b0a560b8566291f9ef4280ab877627a1742815681cb2d00ff889193f6a68a93f5096aeb2d84ca0af6185a4625558225522214229f45bffff7f2000000000"), 9),
-        'N': deserialize_header(bfh("00000020383dab38b57f98aa9b4f0d5ff868bc674b4828d76766bf048296f4c45fff680a9dc087fc977b06c24a69c682d1afd1020e6dc1f087571ccec66310a786e1548f4329f45bffff7f2003000000"), 10),
-        'X': deserialize_header(bfh("0000002067f1857f54b7fef732cb4940f7d1b339472b3514660711a820330fd09d8fba6b03b243756c25053253aeda309604363460a3911015929e68705bd89dff6fe0649b29f45bffff7f2002000000"), 11),
-        'Y': deserialize_header(bfh("00000020db33c9768a9e5f7c37d0f09aad88d48165946c87d08f7d63793f07b5c08c527fd67cb902a7d807cee7676cb543feec3e053aa824d5dfb528d5b94f9760313d9d9b29f45bffff7f2000000000"), 12),
-        'Z': deserialize_header(bfh("0000002047822b67940e337fda38be6f13390b3596e4dea2549250256879722073824e7f0f2596c29203f8a0f71ae94193092dc8f113be3dbee4579f1e649fa3d6dcc38c622ef45bffff7f2003000000"), 13),
+    # Real X Coin regtest headers (raw, height), read once the regtest net is set; regenerate with contrib/xfer/make_test_blockchain_vectors.py
+    RAW_HEADERS = {
+        'A': ("040000000000000000000000000000000000000000000000000000000000000000000000b5b0e4f0b9168d281bfe96c7976d5f5c76c72b6534c63a7c3c6ee6268e26cfbaa621d95affff7f2001000000", 0),
+        'B': ("00000030e4b2a2eb8a45d0993592ba4b073995370df652783cba032e22c11cceda00c81db468cfb9bc4e4f73b63d1338eb6d16bf4099436dde9199a8b11695ce3fab5657ff412b6bffff7f2000000000", 1),
+        'C': ("00000030c748765841785d06ec4160cfc828951e34d951fbacf5f3e9481501fe28e8d44512b0b79992e5f5d28f224ba658325199fe74537aeffd0875942fd3c1f7b0369100422b6bffff7f2000000000", 2),
+        'D': ("00000030c0b6c132aade40152130af2891b706655cfb0ed2596d21d7b0cefaec729863b4f40c809981a205acce04d344ebb34dcd694fc293648cc12ead4cbc595758dceb00422b6bffff7f2000000000", 3),
+        'E': ("00000030385ccf018e24739fcd33fdaf7119680a821968bf7b05443ecbf45256d265317c5da82f81d3bc6c62d1f98c618c0a70fce79885cca63bdfe4bde5ef4ef10869c801422b6bffff7f2000000000", 4),
+        'F': ("000000308384e68fdd36ce0276fb694615f45a7cccd06761f4e695130efbc426c6f73a6a551fcde5e260ef056f3a9c948bcd877a97a493727d7452d1b5f0c6ebaa7850c901422b6bffff7f2000000000", 5),
+        'O': ("0000003095b4dee155c239fb22e1b94621a51d2baeaeddf9e942bfe7a5b2a9e18be13e4e41c06312614ea7497da5ee70c82e55ea6cbd1d6edc26a8263e474cfe2de626d301422b6bffff7f2000000000", 6),
+        'P': ("000000303c285e490794416fa15451c7926491928d99114227b43f051e087a722c33a0a3296bec884b0b49a75b06b5430f7d5f9c2fb5d4c16529035eafd145b5fc819d5901422b6bffff7f2000000000", 7),
+        'Q': ("0000003072b768920e4e7157cd0893e69fe47749dc160a62face7b83b0e27c3a990c4f31611420bcf31a29522e143e1d21bbddb71d15e25661a3bdfed7a235a5dc64038202422b6bffff7f2000000000", 8),
+        'R': ("00000030acf809bbfee2ae79a79a17ba09d860b6614658886d4f59459fb63f819aa3062944d9afb6318295aae11fedb22c86fd53483d95f184b76615dade7bd1a93d341102422b6bffff7f2000000000", 9),
+        'S': ("000000308143c34d15d13b743ab62e90b639b0e6e5d8829176a56a2658520e47c03839a7dea5883b366c37be2721f42b2619f995405835a60dfde72572c19193da65d62c02422b6bffff7f2000000000", 10),
+        'T': ("00000030a2b2121a5b366d7c8dcada46be7692507df7cd2bb463af32409012265317035e546ad65232fd758a91a9cf572c61a9a3b04f695ad4532b29fd679257167263a802422b6bffff7f2000000000", 11),
+        'U': ("000000304b47b70f099cdbf0e1d5fb4c27393df599c1fa71d28c6e9cb67046e27bef26c9cfd0d820376591709f64965764e37052d6c652d9911c23a44ff585c7e4f37fac02422b6bffff7f2000000000", 12),
+        'G': ("0000003095b4dee155c239fb22e1b94621a51d2baeaeddf9e942bfe7a5b2a9e18be13e4e3c3192442201b66b73796ceff6c9a284508b7aeed876e9c27ab709802e2c622401422b6bffff7f2000000000", 6),
+        'H': ("00000030a37456256a98366867bdc0b13734f35fdc9f82dd9f7f77bd6b965f6b6fcf90bbc16a09c626ef469c84d9a48eb75402643ee6cdb0957d04d8381549101092a6f901422b6bffff7f2000000000", 7),
+        'I': ("00000030aa7e54282f2c3e9c72f401ba57231ac32fb72a08c604b969b9ee86ce852641851c47daa653cf0cdee73316c9c55fd7712d9f50da9c8b4e1f630db929e2e5deef02422b6bffff7f2000000000", 8),
+        'J': ("00000030324c79ff4d14d9876ec2332f6aaff67b59a528a618c9fd2310f5eb21fd461f65f7a2652f48b64268eb8e1200a3295e659d28566bcff3b4b537d5d203fd32c1cd02422b6bffff7f2000000000", 9),
+        'K': ("00000030de3185c0f8952e2d00170cbac4400fc02493292d9ac94f177a196ac7182a041d740f75ad961eaafaa1a4c5213281c7b867bbd056edfc063d75d1b2fe22b68e1a02422b6bffff7f2000000000", 10),
+        'L': ("000000300eebf937f60f3c97cc9e04527086e07a237055f6be67d5c9df5181ed4f1828160956e2cc58ac2b6da5f395ea07ee9d4f2025370b9a9842c260898ee95fae6a3202422b6bffff7f2000000000", 11),
+        'M': ("00000030324c79ff4d14d9876ec2332f6aaff67b59a528a618c9fd2310f5eb21fd461f6520b0fe8338dbdf764b15f5d0650a8da6ac38b9808ae53b014f2e0cecd442d5ee02422b6bffff7f2000000000", 9),
+        'N': ("000000303c644d99eb7a3d0f0ea9f3f759faf9f9a2bc47a634978b5796dc30ce1678c897a5276441ac964cf46e402a7a58b8dba16caad15c66b45c4fefdf4f1e283c3c3b02422b6bffff7f2000000000", 10),
+        'X': ("00000030712afaef28cdfcba7c9be71882b54d4ef643d1936c4e13ecf675bfcad7d0bbe023154f8c2c6a612dc035383da2d8a3743299d7325edaff6697a87bd4b686810a02422b6bffff7f2000000000", 11),
+        'Y': ("0000003080f58fca7b5d8f66dcbf917d8f9536ff9e8ea6e9bdd7a4a70cf69eaab32396293f32fa2afa3f35488f9a0b9362aff1a7dd0b65878e35a6040d1e2a582589b2f402422b6bffff7f2000000000", 12),
+        'Z': ("0000003017727cd9d3b266c5e8a531cf228bcc508c797f948440319775fe9b604a6fa7e255a1555ab1e762ddce637db577953192dea6b23d2db51b95bf3b502a6560dfb202422b6bffff7f2000000000", 13),
     }
     # tree of headers:
     #                                            - M <- N <- X <- Y <- Z
@@ -48,12 +54,13 @@ class TestBlockchain(ElectrumTestCase):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
-        constants.set_regtest()
+        constants.set_xfer_regtest()
+        cls.HEADERS = xfer_regtest_headers()
 
     @classmethod
     def tearDownClass(cls):
         super().tearDownClass()
-        constants.set_mainnet()
+        constants.set_xfer_mainnet()
 
     def setUp(self):
         super().setUp()
@@ -61,6 +68,10 @@ class TestBlockchain(ElectrumTestCase):
         make_dir(os.path.join(self.data_dir, 'forks'))
         self.config = SimpleConfig({'electrum_path': self.data_dir})
         blockchain.blockchains = {}
+
+    def fork_name(self, forkpoint: int, prev: str, first: str) -> str:
+        # forks/fork2_{forkpoint}_{prev_hash}_{first_hash}, hashes without leading zeros (Blockchain.path)
+        return f"fork2_{forkpoint}_{hash_header(self.HEADERS[prev]).lstrip('0')}_{hash_header(self.HEADERS[first]).lstrip('0')}"
 
     def _append_header(self, chain: Blockchain, header: dict):
         self.assertTrue(chain.can_connect(header))
@@ -198,13 +209,13 @@ class TestBlockchain(ElectrumTestCase):
         self.assertEqual(constants.net.GENESIS, chain_u._forkpoint_hash)
         self.assertEqual(None, chain_u._prev_hash)
         self.assertEqual(os.path.join(self.data_dir, "blockchain_headers"), chain_u.path())
-        self.assertEqual(10 * 80, os.stat(chain_u.path()).st_size)
+        self.assertEqual(10 * blockchain.HEADER_SIZE, os.stat(chain_u.path()).st_size)
         self.assertEqual(6, chain_l.forkpoint)
         self.assertEqual(chain_u, chain_l.parent)
         self.assertEqual(hash_header(self.HEADERS['G']), chain_l._forkpoint_hash)
         self.assertEqual(hash_header(self.HEADERS['F']), chain_l._prev_hash)
-        self.assertEqual(os.path.join(self.data_dir, "forks", "fork2_6_5c400c7966145d56291080b6482716a16aa644eefe590f984c1da0ee46ed33b8_711a2e2a701354121a33660f45c9f9f3c4bbdb4441114c39ca837f6e7f689ee1"), chain_l.path())
-        self.assertEqual(4 * 80, os.stat(chain_l.path()).st_size)
+        self.assertEqual(os.path.join(self.data_dir, "forks", self.fork_name(6, 'F', 'G')), chain_l.path())
+        self.assertEqual(4 * blockchain.HEADER_SIZE, os.stat(chain_l.path()).st_size)
 
         self._append_header(chain_l, self.HEADERS['K'])
 
@@ -215,14 +226,14 @@ class TestBlockchain(ElectrumTestCase):
         self.assertEqual(chain_l, chain_u.parent)
         self.assertEqual(hash_header(self.HEADERS['O']), chain_u._forkpoint_hash)
         self.assertEqual(hash_header(self.HEADERS['F']), chain_u._prev_hash)
-        self.assertEqual(os.path.join(self.data_dir, "forks", "fork2_6_5c400c7966145d56291080b6482716a16aa644eefe590f984c1da0ee46ed33b8_aff81830e28e01ef7d23277c56779a6b93f251a2d50dcc09d7c87d119e1e8ab"), chain_u.path())
-        self.assertEqual(4 * 80, os.stat(chain_u.path()).st_size)
+        self.assertEqual(os.path.join(self.data_dir, "forks", self.fork_name(6, 'F', 'O')), chain_u.path())
+        self.assertEqual(4 * blockchain.HEADER_SIZE, os.stat(chain_u.path()).st_size)
         self.assertEqual(0, chain_l.forkpoint)
         self.assertEqual(None, chain_l.parent)
         self.assertEqual(constants.net.GENESIS, chain_l._forkpoint_hash)
         self.assertEqual(None, chain_l._prev_hash)
         self.assertEqual(os.path.join(self.data_dir, "blockchain_headers"), chain_l.path())
-        self.assertEqual(11 * 80, os.stat(chain_l.path()).st_size)
+        self.assertEqual(11 * blockchain.HEADER_SIZE, os.stat(chain_l.path()).st_size)
         for b in (chain_u, chain_l):
             self.assertTrue(all([b.can_connect(b.read_header(i), False) for i in range(b.height())]))
 
@@ -245,19 +256,19 @@ class TestBlockchain(ElectrumTestCase):
         self.assertEqual(constants.net.GENESIS, chain_z._forkpoint_hash)
         self.assertEqual(None, chain_z._prev_hash)
         self.assertEqual(os.path.join(self.data_dir, "blockchain_headers"), chain_z.path())
-        self.assertEqual(14 * 80, os.stat(chain_z.path()).st_size)
+        self.assertEqual(14 * blockchain.HEADER_SIZE, os.stat(chain_z.path()).st_size)
         self.assertEqual(9, chain_l.forkpoint)
         self.assertEqual(chain_z, chain_l.parent)
         self.assertEqual(hash_header(self.HEADERS['J']), chain_l._forkpoint_hash)
         self.assertEqual(hash_header(self.HEADERS['I']), chain_l._prev_hash)
-        self.assertEqual(os.path.join(self.data_dir, "forks", "fork2_9_2874a1277687ab8042eff9916256b860a5b0a08b0038456c5a4a37d3bdf3656a_6e1acd473503ce0ee3cee916ca07db2f656b48baf8968f999189545316423bbb"), chain_l.path())
-        self.assertEqual(3 * 80, os.stat(chain_l.path()).st_size)
+        self.assertEqual(os.path.join(self.data_dir, "forks", self.fork_name(9, 'I', 'J')), chain_l.path())
+        self.assertEqual(3 * blockchain.HEADER_SIZE, os.stat(chain_l.path()).st_size)
         self.assertEqual(6, chain_u.forkpoint)
         self.assertEqual(chain_z, chain_u.parent)
         self.assertEqual(hash_header(self.HEADERS['O']), chain_u._forkpoint_hash)
         self.assertEqual(hash_header(self.HEADERS['F']), chain_u._prev_hash)
-        self.assertEqual(os.path.join(self.data_dir, "forks", "fork2_6_5c400c7966145d56291080b6482716a16aa644eefe590f984c1da0ee46ed33b8_aff81830e28e01ef7d23277c56779a6b93f251a2d50dcc09d7c87d119e1e8ab"), chain_u.path())
-        self.assertEqual(7 * 80, os.stat(chain_u.path()).st_size)
+        self.assertEqual(os.path.join(self.data_dir, "forks", self.fork_name(6, 'F', 'O')), chain_u.path())
+        self.assertEqual(7 * blockchain.HEADER_SIZE, os.stat(chain_u.path()).st_size)
         for b in (chain_u, chain_l, chain_z):
             self.assertTrue(all([b.can_connect(b.read_header(i), False) for i in range(b.height())]))
 
@@ -312,19 +323,19 @@ class TestBlockchain(ElectrumTestCase):
         self.assertEqual(constants.net.GENESIS, chain_z._forkpoint_hash)
         self.assertEqual(None, chain_z._prev_hash)
         self.assertEqual(os.path.join(self.data_dir, "blockchain_headers"), chain_z.path())
-        self.assertEqual(12 * 80, os.stat(chain_z.path()).st_size)
+        self.assertEqual(12 * blockchain.HEADER_SIZE, os.stat(chain_z.path()).st_size)
         self.assertEqual(9, chain_l.forkpoint)
         self.assertEqual(chain_z, chain_l.parent)
         self.assertEqual(hash_header(self.HEADERS['J']), chain_l._forkpoint_hash)
         self.assertEqual(hash_header(self.HEADERS['I']), chain_l._prev_hash)
-        self.assertEqual(os.path.join(self.data_dir, "forks", "fork2_9_2874a1277687ab8042eff9916256b860a5b0a08b0038456c5a4a37d3bdf3656a_6e1acd473503ce0ee3cee916ca07db2f656b48baf8968f999189545316423bbb"), chain_l.path())
-        self.assertEqual(2 * 80, os.stat(chain_l.path()).st_size)
+        self.assertEqual(os.path.join(self.data_dir, "forks", self.fork_name(9, 'I', 'J')), chain_l.path())
+        self.assertEqual(2 * blockchain.HEADER_SIZE, os.stat(chain_l.path()).st_size)
         self.assertEqual(6, chain_u.forkpoint)
         self.assertEqual(chain_z, chain_u.parent)
         self.assertEqual(hash_header(self.HEADERS['O']), chain_u._forkpoint_hash)
         self.assertEqual(hash_header(self.HEADERS['F']), chain_u._prev_hash)
-        self.assertEqual(os.path.join(self.data_dir, "forks", "fork2_6_5c400c7966145d56291080b6482716a16aa644eefe590f984c1da0ee46ed33b8_aff81830e28e01ef7d23277c56779a6b93f251a2d50dcc09d7c87d119e1e8ab"), chain_u.path())
-        self.assertEqual(5 * 80, os.stat(chain_u.path()).st_size)
+        self.assertEqual(os.path.join(self.data_dir, "forks", self.fork_name(6, 'F', 'O')), chain_u.path())
+        self.assertEqual(5 * blockchain.HEADER_SIZE, os.stat(chain_u.path()).st_size)
 
         self.assertEqual(constants.net.GENESIS, chain_z.get_hash(0))
         self.assertEqual(hash_header(self.HEADERS['F']), chain_z.get_hash(5))
@@ -427,11 +438,66 @@ class TestBlockchain(ElectrumTestCase):
 
 
 class TestVerifyHeader(ElectrumTestCase):
+    """X Coin: blocks come from the lottery, not mining, so its nets check the chain links but no proof of work."""
 
-    # Data for Bitcoin block header #100.
-    valid_header = "0100000095194b8567fe2e8bbda931afd01a7acd399b9325cb54683e64129bcd00000000660802c98f18fd34fd16d61c63cf447568370124ac5f3be626c2e1c3c9f0052d19a76949ffff001d33f3c25d"
-    target = Blockchain.bits_to_target(0x1d00ffff)
-    prev_hash = "00000000cd9b12643e6854cb25939b39cd7a1ad0af31a9bd8b2efe67854b1995"
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        constants.set_xfer_regtest()
+
+    @classmethod
+    def tearDownClass(cls):
+        super().tearDownClass()
+        constants.set_xfer_mainnet()
+
+    def setUp(self):
+        super().setUp()
+        headers = xfer_regtest_headers()
+        self.header = headers['B']
+        self.genesis = headers['A']
+        self.prev_hash = hash_header(self.genesis)
+        self.target = Blockchain.bits_to_target(self.header['bits'])
+
+    def test_valid_header(self):
+        Blockchain.verify_header(self.header, self.prev_hash, self.target)
+        Blockchain.verify_header(self.header, self.prev_hash, self.target,
+                                 expected_header_hash=hash_header(self.header))
+
+    def test_genesis_hash(self):
+        self.assertEqual(constants.net.GENESIS, hash_header(self.genesis))
+
+    def test_expected_hash_mismatch(self):
+        with self.assertRaises(InvalidHeader):
+            Blockchain.verify_header(self.header, self.prev_hash, self.target,
+                                     expected_header_hash="foo")
+
+    def test_prev_hash_mismatch(self):
+        with self.assertRaises(InvalidHeader):
+            Blockchain.verify_header(self.header, "foo", self.target)
+
+    def test_no_proof_of_work_checked(self):
+        self.assertFalse(constants.XferMainnet.POW_CHECKED)
+        self.header["nonce"] = 42
+        Blockchain.verify_header(self.header, self.prev_hash, Blockchain.bits_to_target(0x1d00eeee))
+
+
+class TestVerifyHeaderRavencoin(ElectrumTestCase):
+    """The proof-of-work checks, on Ravencoin's main net (the upstream nets stay for these vectors).
+    An X16R header mined for bits 0x1f00ffff by contrib/xfer/make_test_blockchain_vectors.py."""
+
+    valid_header = "0400000090df89e3eac846dab66eef70080030077a7e9e9dbe27e6fff2c24b446b000000000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f80ad2a5cffff001f74450000"
+    prev_hash = "0000006b444bc2f2ffe627be9d9e7e7a0730000870ef6eb6da46c8eae389df90"
+    target = Blockchain.bits_to_target(0x1f00ffff)
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        constants.set_mainnet()
+
+    @classmethod
+    def tearDownClass(cls):
+        super().tearDownClass()
+        constants.set_xfer_mainnet()
 
     def setUp(self):
         super().setUp()
