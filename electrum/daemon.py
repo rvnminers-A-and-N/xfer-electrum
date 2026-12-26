@@ -595,8 +595,10 @@ class Daemon(Logger):
                     if self.network:
                         await group.spawn(self.network.stop(full_shutdown=True))
                     await group.spawn(self.taskgroup.cancel_remaining())
-            self.logger.info('saving IPFS metadata')
-            IPFSDB.get_instance().write()
+            # only the Qt GUI opens the IPFS database; a daemon or the command line has none to save
+            if IPFSDB.is_initialized():
+                self.logger.info('saving IPFS metadata')
+                IPFSDB.get_instance().write()
             if self._plugins:
                 self.logger.info("stopping plugins")
                 self._plugins.stop()
