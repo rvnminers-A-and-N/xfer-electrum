@@ -33,6 +33,32 @@ developers. Their history is kept in this repository; see AUTHORS and LICENCE.
 
 Xfer ElectrumX: https://github.com/rvnminers-A-and-N/xfer-electrumx (`COIN=Xfer`).
 
+## Servers
+
+This wallet ships with **no default servers** for Xfer main net, test net or regtest
+(`DEFAULT_SERVERS = {}` in the `XferMainnet`, `XferTestnet` and `XferRegtest` classes of
+`electrum/constants.py`). No public Xfer ElectrumX server is listed yet, so the wallet only
+connects to a server you choose:
+
+```
+$ xfer_electrum --oneserver --server your.server.example:50002:s
+$ xfer_electrum --testnet --oneserver --server your.server.example:51002:s
+```
+
+Or open *Tools > Network* in the Qt wallet, untick automatic server selection and
+enter the server. The default ports are 50001/50002 (main net), 51001/51002 (test net)
+and 50101/50102 (regtest), plain TCP and SSL.
+
+When servers are announced, they go into those `DEFAULT_SERVERS` entries (same format
+as Ravencoin's `electrum/servers.json`) in a reviewed change.
+
+## Program name and files
+
+- Program: `xfer_electrum` (from source: `./run_electrum`).
+- Wallets and settings: `~/.xfer-electrum` (Linux, macOS), `%APPDATA%\Xfer-Electrum` (Windows);
+  `xfer_electrum_data` next to the program in portable mode.
+- Icons: made from `assets/brand/icon.png` by `contrib/xfer/make_icons.py`.
+
 ## Getting started
 
 Electrum itself is pure Python, and so are most of the required dependencies,
