@@ -41,8 +41,8 @@ This wallet ships with **no default servers** for Xfer main net, test net or reg
 connects to a server you choose:
 
 ```
-$ xfer-electrum --oneserver --server your.server.example:50002:s
-$ xfer-electrum --testnet --oneserver --server your.server.example:51002:s
+$ xfer_electrum --oneserver --server your.server.example:50002:s
+$ xfer_electrum --testnet --oneserver --server your.server.example:51002:s
 ```
 
 Or open *Tools > Network* in the Qt wallet, untick automatic server selection and
@@ -54,7 +54,7 @@ as Ravencoin's `electrum/servers.json`) in a reviewed change.
 
 ## Program name and files
 
-- Program: `xfer-electrum` (from source: `./run_electrum`).
+- Program: `xfer_electrum` (from source: `./run_electrum`).
 - Wallets and settings: `~/.xfer-electrum` (Linux, macOS), `%APPDATA%\Xfer-Electrum` (Windows);
   `xfer_electrum_data` next to the program in portable mode.
 - Icons: made from `assets/brand/icon.png` by `contrib/xfer/make_icons.py`.

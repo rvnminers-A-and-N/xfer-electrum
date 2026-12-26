@@ -323,3 +323,23 @@ class TestXferSelection(ElectrumTestCase):
         constants.set_mainnet()
         self.assertTrue(util.block_explorer_info())
         self.assertEqual(bool(config.FX_USE_EXCHANGE_RATE), FxThread.is_enabled(stub))
+
+    def test_program_is_xfer_electrum(self):
+        root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        script = os.path.join(root, 'electrum', 'xfer_electrum')
+        self.assertTrue(os.path.exists(script))
+        self.assertFalse(os.path.exists(os.path.join(root, 'electrum', 'electrum_ravencoin')))
+        with open(os.path.join(root, 'setup.py')) as f:
+            self.assertIn("scripts=['electrum/xfer_electrum']", f.read())
+        with open(os.path.join(root, 'xfer-electrum.desktop')) as f:
+            desktop = f.read()
+        self.assertIn('Exec=xfer_electrum %u', desktop)
+        self.assertIn('StartupWMClass=xfer_electrum', desktop)
+        self.assertNotIn('electrum_ravencoin', desktop)
+        with open(os.path.join(root, 'contrib', 'build-linux', 'appimage', 'apprun.sh')) as f:
+            self.assertIn('/usr/bin/xfer_electrum"', f.read())
+        with open(os.path.join(root, 'run_electrum')) as f:
+            self.assertIn("'xfer_electrum_data'", f.read())
+        out = subprocess.run([sys.executable, script, '--help'], capture_output=True, text=True, timeout=120)
+        self.assertEqual(0, out.returncode, out.stderr)
+        self.assertIn('xfer_electrum', out.stdout)
