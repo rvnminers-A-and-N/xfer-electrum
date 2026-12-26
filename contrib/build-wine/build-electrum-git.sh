@@ -1,6 +1,6 @@
 #!/bin/bash
 
-NAME_ROOT=electrum-ravencoin
+NAME_ROOT=xfer-electrum
 
 export PYTHONDONTWRITEBYTECODE=1 # don't create __pycache__/ folders with .pyc files
 
